@@ -98,6 +98,20 @@ export class Game {
   // Nivel de agresividad: dificultad elegida x número de misión
   lvl() { return 1 + ((this.mission ? this.mission.num : 1) - 1) * 0.18; }
 
+  // resolución dinámica: si el celular no aguanta, baja la resolución poco a poco (y la sube si va sobrado)
+  perf(raw) {
+    if (!(raw > 0 && raw < 0.5)) return;
+    this._ft = this._ft ? this._ft * 0.95 + raw * 0.05 : raw;
+    this._pt = (this._pt || 0) + raw;
+    if (this._pt < 1.5) return; this._pt = 0;
+    const max = Math.min(devicePixelRatio, settings.quality === 1 ? 2 : 1.5), min = this.mobile ? 1 : 1;
+    let pr = this.renderer.getPixelRatio();
+    if (this._ft > 1 / 45 && pr > min) pr = Math.max(min, pr - 0.25);
+    else if (this._ft < 1 / 57 && pr < max) pr = Math.min(max, pr + 0.25);
+    else return;
+    this.renderer.setPixelRatio(pr); this._w = 0; this.resize();
+  }
+
   resize() {
     // tamaño real del canvas (en iPhone innerWidth/innerHeight llegan viejos al girar y la imagen se estira)
     const c = this.renderer.domElement;
@@ -637,7 +651,7 @@ export class Game {
     const focus = this.fpsOn ? this.fpsCtl.pos : (this.player && this.dyn ? this.player.pos : (this.showcase ? this.showcase.position : new V()));
     this.sun.position.set(focus.x + 90, 110, focus.z - 30);
     this.sun.target.position.set(focus.x, 0, focus.z);
-    if (!this.noRender) { this.post.setTilt(this.fpsOn ? 0.35 : (this.state === 'garage' || this.state === 'menu' || this.state === 'missions') ? 0 : (this.mobile ? 0.55 : 1)); this.post.render(this.t); }
+    if (!this.noRender) { this.post.setTilt(this.fpsOn ? 0.35 : (this.state === 'garage' || this.state === 'menu' || this.state === 'missions') ? 0 : (this.mobile ? 0 : 1)); this.post.render(this.t); }
   }
 
   updateMenuCamera(dt) {

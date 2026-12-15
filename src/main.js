@@ -268,7 +268,9 @@ addEventListener('blur', () => { if (game.state === 'playing' || game.state === 
 show('menu');
 let last = performance.now();
 function loop(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const raw = (now - last) / 1000;
+  const dt = Math.min(0.05, raw); last = now;
+  game.perf(raw);
   game.update(dt);
   requestAnimationFrame(loop);
 }
