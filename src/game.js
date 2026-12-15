@@ -1187,7 +1187,7 @@ export class Game {
     const p = this.player, cam = this.camera;
     this.camHeading += wrapA(p.heading - this.camHeading) * Math.min(1, dt * 5);
     const cs = CAM[settings.cam];
-    const back = cs.back * 1.32 + Math.max(0, p.speed) * 0.03, up = cs.up * 1.3;
+    const back = cs.back * 1.12 + Math.max(0, p.speed) * 0.03, up = cs.up * 1.15;
     const want = tmpV.set(p.pos.x - Math.sin(this.camHeading) * back, p.y + up, p.pos.z - Math.cos(this.camHeading) * back);
     this.camPos.lerp(want, Math.min(1, dt * 9));
     cam.position.copy(this.camPos);

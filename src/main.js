@@ -70,6 +70,7 @@ window.__game = game; window.__input = input;
 // ---------- Menú ----------
 $('btn-play').onclick = () => { initAudio(); openGarage(); };
 $('btn-help').onclick = () => $('help').classList.toggle('hidden');
+$('help-x').onclick = () => $('help').classList.add('hidden');
 
 function openGarage() {
   show('garage');
@@ -118,7 +119,7 @@ function briefMission(id) {
   $('b-desc').textContent = m.desc;
   $('b-tips').innerHTML = m.tips.map(t => `<li>${t}</li>`).join('');
   $('b-ctrl').innerHTML = input.touch
-    ? '<b>Celular:</b> círculo izquierdo para dirigir (desliza). Círculo derecho: mantén apretado para acelerar, sube el dedo para TURBO, bájalo para reversa. El artillero dispara solo (se cambia en Configuración) · USAR suelta tu objeto (cohete, canicas, pegamento o ratonera)' + (m.type === 'assault' ? '<br><b>A pie:</b> joystick izquierdo para moverte, arrastra a la derecha para apuntar, FUEGO y RECARGAR' : '')
+    ? '<b>Celular:</b> acelera solo · desliza en la mitad izquierda para girar · FUEGO (mantén para ráfaga, la mira se pega al rival) · FRENO/REVERSA · TURBO · USAR suelta tu objeto' + (m.type === 'assault' ? '<br><b>A pie:</b> joystick izquierdo, arrastra a la derecha para apuntar, FUEGO, MIRA, RECARGAR, SALTAR y AGACHAR' : '')
     : '<b>Compu:</b> W A S D o flechas · ESPACIO dispara (apunta solo) · SHIFT turbo · E usa tu objeto (cohete, canicas, pegamento, ratonera) · R reaparecer · ESC pausa' + (m.type === 'assault' ? '<br><b>A pie:</b> W A S D moverte · mouse apuntar (clic para fijar el mouse) · clic disparar · R recargar · SHIFT correr' : '');
   show('brief');
 }

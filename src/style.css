@@ -350,3 +350,54 @@ body.touch[data-mode=fps] #fps-info { left: auto; right: calc(140px + env(safe-a
 body[data-mode=fps] #pausebtn { top: 10px; right: calc(128px + env(safe-area-inset-right)); }
 body.touch[data-mode=fps] #minimap { top: 4px !important; right: calc(6px + env(safe-area-inset-right)) !important; left: auto !important; bottom: auto !important; width: 112px !important; height: 94px !important; transform: none !important; }
 body[data-mode=fps] #hud-hp { right: calc(184px + env(safe-area-inset-right)); }
+
+/* ---------- Pantallas que caben en celular (v3) ---------- */
+.screen { height: 100dvh; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+  justify-content: flex-start; padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+.screen > :first-child { margin-top: auto; } .screen > :last-child { margin-bottom: auto; }
+#garage { justify-content: flex-start; }
+#garage > :first-child { margin-top: 0; }
+.screen * { touch-action: manipulation; }
+#help { position: fixed; z-index: 20; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(640px, 94vw); max-height: 88dvh; overflow-y: auto; margin: 0 !important; }
+#help .close { position: sticky; top: 0; float: right; min-width: 0; font-size: 13px; padding: 4px 12px; margin: -4px -6px 4px 8px; }
+.setp, .brief, .res { max-height: calc(100dvh - 20px); overflow-y: auto; }
+.setp > .btns.row, .brief > .btns.row, .res > .btns { position: sticky; bottom: -16px; background: linear-gradient(180deg, rgba(18,16,14,0), rgba(18,16,14,.96) 30%); padding: 10px 0 8px; margin-bottom: -6px; }
+.screen p, .screen li, .mcard p, #g-stats .desc { overflow-wrap: anywhere; }
+@media (max-height: 520px) {
+  .screen { gap: 8px; }
+  /* menú: logo a la izquierda y botones a la derecha */
+  #menu { display: grid; grid-template-columns: 1fr auto; grid-template-rows: 1fr auto auto 1fr; column-gap: 24px; align-items: center; }
+  #menu .logo { grid-column: 1; grid-row: 2; margin: 0; } #menu .tag { grid-column: 1; grid-row: 3; margin: 0; max-width: 100%; }
+  #menu .btns { grid-column: 2; grid-row: 1 / 5; margin: 0; }
+  #menu > :first-child, #menu > :last-child { margin: 0; }
+  .logo h1 { font-size: 50px; } .logo h2 { font-size: 17px; padding: 2px 12px; }
+  #menu .btns button { min-width: 200px; }
+  #help { font-size: 12px; } #help h3 { font-size: 16px; }
+  /* garaje */
+  #garage { padding-top: 6px; }
+  .g-title h1 { font-size: 26px; } .g-title h2 { font-size: 11px; padding: 1px 10px; } .chip { font-size: 10px; margin-top: 4px; padding: 2px 10px; }
+  #g-stats { left: max(10px, env(safe-area-inset-left)); top: 84px; width: 190px; max-height: calc(100dvh - 150px); overflow-y: auto; padding: 8px 10px; }
+  #g-stats h3 { font-size: 15px; } #g-stats .sub { font-size: 10px; margin-bottom: 4px; } #g-stats .st { font-size: 10px; margin: 2px 0; } #g-stats .desc { font-size: 10px; margin-top: 4px; }
+  #g-names { display: none; }
+  .arrow { font-size: 48px !important; top: 42%; } .arrow.l { left: auto; right: auto; left: 210px; } .arrow.r { right: max(6px, env(safe-area-inset-right)); }
+  #g-lock { font-size: 13px; padding: 6px 14px; left: 62%; } #g-lock b { font-size: 18px; }
+  /* misiones: fila deslizable */
+  #m-list { display: flex; grid-template-columns: none; overflow-x: auto; overflow-y: hidden; max-width: 100%; max-height: none; gap: 10px; padding: 4px 4px 8px; scroll-snap-type: x mandatory; }
+  .mcard { flex: 0 0 210px; scroll-snap-align: start; padding: 10px; } .mcard h3 { font-size: 16px; } .mcard p { font-size: 11px; } .mcard .stars { font-size: 16px; margin-top: 4px; }
+  h1.sec { font-size: 26px; }
+  .brief { padding: 10px 14px; } .brief h1 { font-size: 22px; }
+  .res { padding: 10px 14px; min-width: 0; width: 94vw; max-width: 560px; } #r-stars { font-size: 26px; margin-bottom: 2px; } #r-stats { font-size: 13px; line-height: 1.45; margin-bottom: 6px; }
+  .res h1 { font-size: 26px; }
+  #pause .btns:not(.row) { flex-direction: row; flex-wrap: wrap; justify-content: center; }
+  #online .code b { font-size: 34px; }
+  .setp { padding: 10px 14px; }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  .logo h1 { font-size: 54px; } .g-title h1 { font-size: 34px; }
+  #m-list { grid-template-columns: 1fr; }
+  #g-stats { left: 50%; transform: translateX(-50%); top: auto; bottom: 120px; width: 88vw; }
+  .screen button { min-width: 120px; }
+}
+#help { box-shadow: 0 0 0 100vmax rgba(8,6,4,.7); background: rgba(18,16,14,.97); }
+#garage .g-btns { margin-top: auto; }
+@media (max-height: 520px) { #garage .g-btns { margin-bottom: 4px; } }
