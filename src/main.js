@@ -1,3 +1,4 @@
+import { PAINTS, DECALS, WEAR, DEFAULT as CUSTOM_DEFAULT } from './custom.js';
 import { Game } from './game.js';
 import { HUD } from './hud.js';
 import { setupInput, input, askTilt } from './input.js';
@@ -90,6 +91,7 @@ function renderGarage() {
   game.dimShowcase(locked);
   $('g-names').innerHTML = vehIds.map((v, i) => `<div data-i="${i}" class="${i === vehIdx ? 'sel' : ''} ${save.cars.includes(v) ? '' : 'lk'}">${save.cars.includes(v) ? '' : '🔒 '}${VEHICLES[v].tag}</div>`).join('');
   $('g-names').querySelectorAll('div').forEach(el => el.onclick = () => { vehIdx = +el.dataset.i; renderGarage(); });
+  if (typeof renderPanel === 'function' && panelKind) renderPanel();
 }
 $('g-prev').onclick = () => { vehIdx = (vehIdx + vehIds.length - 1) % vehIds.length; renderGarage(); };
 $('g-next').onclick = () => { vehIdx = (vehIdx + 1) % vehIds.length; renderGarage(); };
@@ -98,8 +100,36 @@ $('g-next').onclick = () => { vehIdx = (vehIdx + 1) % vehIds.length; renderGarag
   $('garage').addEventListener('touchstart', (e) => { if (e.target.closest('button,#g-stats')) { sx = null; return; } sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
   $('garage').addEventListener('touchend', (e) => { if (sx === null) return; const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy; sx = null;
     if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.3) { vehIdx = (vehIdx + (dx < 0 ? 1 : vehIds.length - 1)) % vehIds.length; renderGarage(); } }, { passive: true }); }
-$('g-back').onclick = () => { game.hideShowcase(); show('menu'); };
-for (const k of ['g-custom', 'g-paint']) $(k).onclick = () => { const b = $(k), t = b.textContent; b.textContent = 'PRÓXIMAMENTE'; b.disabled = true; setTimeout(() => { b.textContent = t; b.disabled = false; }, 1400); };
+$('g-back').onclick = () => { panelKind = null; renderPanel(); game.hideShowcase(); show('menu'); };
+// ---------- Personalizar y pintura ----------
+save.custom = save.custom || {};
+game.customFor = (id) => save.custom[id] || null;
+const starsTotal = () => Object.values(save.stars).reduce((a, b) => a + b, 0);
+let panelKind = null;
+function renderPanel() {
+  const P = $('g-panel'), id = vehIds[vehIdx];
+  if (!panelKind) { P.classList.add('hidden'); $('g-custom').classList.remove('on'); $('g-paint').classList.remove('on'); return; }
+  $('g-custom').classList.toggle('on', panelKind === 'custom'); $('g-paint').classList.toggle('on', panelKind === 'paint');
+  P.classList.remove('hidden');
+  if (!save.cars.includes(id)) { P.innerHTML = '<h3>BLOQUEADO</h3><p>Primero gana este carrito.</p>'; return; }
+  const c = Object.assign({}, CUSTOM_DEFAULT, save.custom[id] || {}), st = starsTotal();
+  const chip = (key, i, o, inner) => { const lk = o.stars > st; return `<button class="cz ${c[key] === i ? 'sel' : ''} ${lk ? 'lk' : ''}" data-k="${key}" data-v="${i}" ${lk ? 'disabled' : ''} title="${o.name}">${inner}${lk ? `<i>🔒${o.stars}★</i>` : ''}</button>`; };
+  let h = '';
+  if (panelKind === 'paint') {
+    h = `<h3>PINTURA</h3><div class="sw">` + PAINTS.map((o, i) => chip('paint', i, o, `<span style="background:${o.hex || 'linear-gradient(135deg,#999,#eee 50%,#777)'}"></span><b>${o.name}</b>`)).join('') + '</div>';
+  } else {
+    h = `<h3>PERSONALIZAR</h3><div class="lbl">CALCOMANÍA (COFRE)</div><div class="rw">` + DECALS.map((o, i) => chip('decal', i, o, `<b>${o.name}</b>`)).join('') + '</div>' +
+      `<div class="lbl">NÚMERO (LADOS)</div><div class="num"><button class="cz" data-n="-1">−</button><b>${c.num ? c.num : 'SIN'}</b><button class="cz" data-n="1">+</button></div>` +
+      `<div class="lbl">DESGASTE</div><div class="rw">` + WEAR.map((o, i) => chip('wear', i, o, `<b>${o.name}</b>`)).join('') + '</div>';
+  }
+  h += `<div class="foot">Tienes ${st}★ · gana estrellas para desbloquear más</div>`;
+  P.innerHTML = h;
+  const set = (k, v) => { save.custom[id] = Object.assign({}, c, { [k]: v }); persist(); renderGarage(); };
+  P.querySelectorAll('[data-k]').forEach(b => b.onclick = () => set(b.dataset.k, +b.dataset.v));
+  P.querySelectorAll('[data-n]').forEach(b => b.onclick = () => set('num', (c.num + +b.dataset.n + 100) % 100));
+}
+$('g-custom').onclick = () => { panelKind = panelKind === 'custom' ? null : 'custom'; renderPanel(); };
+$('g-paint').onclick = () => { panelKind = panelKind === 'paint' ? null : 'paint'; renderPanel(); };
 $('g-go').onclick = () => { if (!save.cars.includes(vehIds[vehIdx])) return; save.veh = vehIds[vehIdx]; persist(); openMissions(); };
 
 function openMissions() {

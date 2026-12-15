@@ -28,7 +28,7 @@ export class Game {
     const mobile = matchMedia('(pointer: coarse)').matches;
     this.mobile = mobile;
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: 'high-performance' });
-    r.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.5 : 2));
+    r.setPixelRatio(Math.min(devicePixelRatio, 2));
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.95;
     r.outputColorSpace = THREE.SRGBColorSpace;
@@ -66,6 +66,9 @@ export class Game {
     this.post = new Post(r, scene, this.camera);
     this.resize();
     addEventListener('resize', () => this.resize());
+    addEventListener('orientationchange', () => { for (const t of [100, 400, 900]) setTimeout(() => this.resize(), t); });
+    if (window.visualViewport) visualViewport.addEventListener('resize', () => this.resize());
+    if (window.ResizeObserver) new ResizeObserver(() => this.resize()).observe(r.domElement);
     this.bulletGeo = new THREE.BoxGeometry(0.09, 0.09, 1.1);
     this.bulletMat = new THREE.MeshBasicMaterial({ color: 0xffe07a, toneMapped: false });
     this.ebulletMat = new THREE.MeshBasicMaterial({ color: 0xff5a2a, toneMapped: false });
@@ -81,8 +84,8 @@ export class Game {
     const hi = settings.quality === 1;
     this.sun.castShadow = hi;
     this.post.enabled = hi;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, hi ? (this.mobile ? 1.5 : 2) : 1));
-    this.resize();
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, hi ? 2 : 1.5));
+    this._w = 0; this.resize();
     const v = this.player;
     if (v) this.tuneVehicle(v, true);
     for (const r of this.rivals || []) this.tuneVehicle(r, false);
@@ -96,7 +99,10 @@ export class Game {
   lvl() { return 1 + ((this.mission ? this.mission.num : 1) - 1) * 0.18; }
 
   resize() {
-    const w = innerWidth, h = innerHeight;
+    // tamaño real del canvas (en iPhone innerWidth/innerHeight llegan viejos al girar y la imagen se estira)
+    const c = this.renderer.domElement;
+    const w = Math.max(1, Math.round(c.clientWidth || innerWidth)), h = Math.max(1, Math.round(c.clientHeight || innerHeight));
+    if (w === this._w && h === this._h) return; this._w = w; this._h = h;
     this.renderer.setSize(w, h, false);
     if (this.post) this.post.setSize(w, h);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
@@ -107,7 +113,7 @@ export class Game {
     if (!this.workshop) this.workshop = buildWorkshop(this.scene);
     const ws = this.workshop; ws.group.visible = true;
     ids = ids || [vehId]; owned = owned || ids;
-    const builds = ids.map(id => VEHICLES[id].build());
+    const builds = ids.map(id => VEHICLES[id].build(this.customFor && this.customFor(id)));
     const dark = this._dark || (this._dark = new THREE.MeshStandardMaterial({ color: 0x151310, roughness: 0.9 }));
     setWorkshopCars(ws, builds, ids.indexOf(vehId), ids.map(id => !owned.includes(id)), dark);
     this.showcase = ws.group; ws.group.userData.car = ws.cars[ids.indexOf(vehId)];
@@ -133,7 +139,7 @@ export class Game {
     this.vacuum = null; this.fpsOn = false; this.result = null; this.resetCd = 0;
 
     const def = VEHICLES[vehId];
-    const model = def.build();
+    const model = def.build(this.customFor && this.customFor(vehId));
     dyn.add(model.group);
     model.group.traverse(o => { if (o.isMesh) o.castShadow = true; });
     const p = this.player = new Vehicle(def, model, this.track, this.world);
@@ -631,7 +637,7 @@ export class Game {
     const focus = this.fpsOn ? this.fpsCtl.pos : (this.player && this.dyn ? this.player.pos : (this.showcase ? this.showcase.position : new V()));
     this.sun.position.set(focus.x + 90, 110, focus.z - 30);
     this.sun.target.position.set(focus.x, 0, focus.z);
-    if (!this.noRender) { this.post.setTilt(this.fpsOn ? 0.35 : 1); this.post.render(this.t); }
+    if (!this.noRender) { this.post.setTilt(this.fpsOn ? 0.35 : (this.state === 'garage' || this.state === 'menu' || this.state === 'missions') ? 0 : (this.mobile ? 0.55 : 1)); this.post.render(this.t); }
   }
 
   updateMenuCamera(dt) {

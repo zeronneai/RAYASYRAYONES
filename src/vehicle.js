@@ -1,15 +1,16 @@
 import * as THREE from 'three';
 import { buildJeep, buildTank, buildWindup, buildHotrod, applySkin } from './models.js';
 import { surfaceAt, bumpHit } from './world.js';
+import { customize } from './custom.js';
 
 // Tamaño de los carritos respecto a la cocina (como en la hoja de referencia)
 export const VS = 1.9;
 
 export const VEHICLES = {
-  jeep: { name: 'Jeep de Asalto', tag: 'JEEP DE ASALTO', build: () => applySkin('jeep', buildJeep()), top: 27, accel: 22, grip: 8.5, handling: 2.4, hp: 100, fireRate: 9, dmg: 6, bulletSpeed: 95, spread: 0.035, weapon: 'Ametralladora', desc: 'Balanceado. Soldadito artillero con ametralladora.' },
-  tank: { name: 'Tanque Pesado', tag: 'TANQUE PESADO', build: () => applySkin('tank', buildTank()), top: 22, accel: 16, grip: 11, handling: 2.0, hp: 190, fireRate: 1.3, dmg: 45, bulletSpeed: 70, spread: 0, splash: 3.5, weapon: 'Cañón', desc: 'Lento pero aguanta todo. Cañonazo con explosión.' },
-  windup: { name: 'Auto de Cuerda', tag: 'AUTO DE CUERDA', build: () => applySkin('windup', buildWindup('#b9b9b9')), top: 31, accel: 27, grip: 6.5, handling: 2.7, hp: 70, fireRate: 6, dmg: 5, bulletSpeed: 90, spread: 0.05, weapon: 'Pistola de corcho', desc: 'El más ágil. Frágil: cuidado con los golpes.' },
-  hotrod: { name: 'Coloso Hot Rod', tag: 'COLOSO HOT ROD', build: () => applySkin('hotrod', buildHotrod()), top: 35, accel: 20, grip: 5.4, handling: 2.1, hp: 115, fireRate: 4, dmg: 11, bulletSpeed: 100, spread: 0.02, weapon: 'Escopeta doble', desc: 'Velocidad máxima brutal. Se derrapa mucho.' },
+  jeep: { name: 'Jeep de Asalto', tag: 'JEEP DE ASALTO', build: (c) => customize(applySkin('jeep', buildJeep()), c), top: 27, accel: 22, grip: 8.5, handling: 2.4, hp: 100, fireRate: 9, dmg: 6, bulletSpeed: 95, spread: 0.035, weapon: 'Ametralladora', desc: 'Balanceado. Soldadito artillero con ametralladora.' },
+  tank: { name: 'Tanque Pesado', tag: 'TANQUE PESADO', build: (c) => customize(applySkin('tank', buildTank()), c), top: 22, accel: 16, grip: 11, handling: 2.0, hp: 190, fireRate: 1.3, dmg: 45, bulletSpeed: 70, spread: 0, splash: 3.5, weapon: 'Cañón', desc: 'Lento pero aguanta todo. Cañonazo con explosión.' },
+  windup: { name: 'Auto de Cuerda', tag: 'AUTO DE CUERDA', build: (c) => customize(applySkin('windup', buildWindup('#b9b9b9')), c), top: 31, accel: 27, grip: 6.5, handling: 2.7, hp: 70, fireRate: 6, dmg: 5, bulletSpeed: 90, spread: 0.05, weapon: 'Pistola de corcho', desc: 'El más ágil. Frágil: cuidado con los golpes.' },
+  hotrod: { name: 'Coloso Hot Rod', tag: 'COLOSO HOT ROD', build: (c) => customize(applySkin('hotrod', buildHotrod()), c), top: 35, accel: 20, grip: 5.4, handling: 2.1, hp: 115, fireRate: 4, dmg: 11, bulletSpeed: 100, spread: 0.02, weapon: 'Escopeta doble', desc: 'Velocidad máxima brutal. Se derrapa mucho.' },
 };
 // Barras de stats 0..5 para el garage
 export function statBars(def) {
