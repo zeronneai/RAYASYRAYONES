@@ -3,6 +3,7 @@ import { consumeLook } from './input.js';
 import { collide } from './world.js';
 import { toyMat, plainMat } from './models.js';
 import { sfx } from './audio.js';
+import { settings } from './settings.js';
 
 const V = THREE.Vector3;
 // Modo a pie en primera persona (soldadito)
@@ -36,7 +37,7 @@ export class FPS {
   // Regresa info de disparo si disparó
   update(dt, input, colliders, bounds) {
     const [dx, dy] = consumeLook();
-    const sens = input.touch ? 0.0045 : 0.0024;
+    const sens = (input.touch ? 0.0045 : 0.0024) * (0.4 + settings.sens * 0.12);
     this.yaw -= dx * sens; this.pitch -= dy * sens;
     this.pitch = Math.max(-1.3, Math.min(1.3, this.pitch));
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);

@@ -3,15 +3,15 @@ import { buildJeep, buildTank, buildWindup, buildHotrod } from './models.js';
 import { surfaceAt, bumpHit } from './world.js';
 
 export const VEHICLES = {
-  jeep: { name: 'Jeep de Asalto', tag: 'JEEP DE ASALTO', build: buildJeep, top: 31, accel: 24, grip: 7, handling: 2.5, hp: 100, fireRate: 9, dmg: 6, bulletSpeed: 95, spread: 0.035, weapon: 'Ametralladora', desc: 'Balanceado. Soldadito artillero con ametralladora.' },
-  tank: { name: 'Tanque Pesado', tag: 'TANQUE PESADO', build: buildTank, top: 25, accel: 17, grip: 10, handling: 2.1, hp: 190, fireRate: 1.3, dmg: 45, bulletSpeed: 70, spread: 0, splash: 3.5, weapon: 'Cañón', desc: 'Lento pero aguanta todo. Cañonazo con explosión.' },
-  windup: { name: 'Auto de Cuerda', tag: 'AUTO DE CUERDA', build: () => buildWindup('#b9b9b9'), top: 36, accel: 30, grip: 5.2, handling: 2.8, hp: 70, fireRate: 6, dmg: 5, bulletSpeed: 90, spread: 0.05, weapon: 'Pistola de corcho', desc: 'El más ágil. Frágil: cuidado con los golpes.' },
-  hotrod: { name: 'Coloso Hot Rod', tag: 'COLOSO HOT ROD', build: buildHotrod, top: 41, accel: 21, grip: 4.3, handling: 2.15, hp: 115, fireRate: 4, dmg: 11, bulletSpeed: 100, spread: 0.02, weapon: 'Escopeta doble', desc: 'Velocidad máxima brutal. Se derrapa mucho.' },
+  jeep: { name: 'Jeep de Asalto', tag: 'JEEP DE ASALTO', build: buildJeep, top: 27, accel: 22, grip: 8.5, handling: 2.4, hp: 100, fireRate: 9, dmg: 6, bulletSpeed: 95, spread: 0.035, weapon: 'Ametralladora', desc: 'Balanceado. Soldadito artillero con ametralladora.' },
+  tank: { name: 'Tanque Pesado', tag: 'TANQUE PESADO', build: buildTank, top: 22, accel: 16, grip: 11, handling: 2.0, hp: 190, fireRate: 1.3, dmg: 45, bulletSpeed: 70, spread: 0, splash: 3.5, weapon: 'Cañón', desc: 'Lento pero aguanta todo. Cañonazo con explosión.' },
+  windup: { name: 'Auto de Cuerda', tag: 'AUTO DE CUERDA', build: () => buildWindup('#b9b9b9'), top: 31, accel: 27, grip: 6.5, handling: 2.7, hp: 70, fireRate: 6, dmg: 5, bulletSpeed: 90, spread: 0.05, weapon: 'Pistola de corcho', desc: 'El más ágil. Frágil: cuidado con los golpes.' },
+  hotrod: { name: 'Coloso Hot Rod', tag: 'COLOSO HOT ROD', build: buildHotrod, top: 35, accel: 20, grip: 5.4, handling: 2.1, hp: 115, fireRate: 4, dmg: 11, bulletSpeed: 100, spread: 0.02, weapon: 'Escopeta doble', desc: 'Velocidad máxima brutal. Se derrapa mucho.' },
 };
 // Barras de stats 0..5 para el garage
 export function statBars(def) {
   return {
-    VELOCIDAD: Math.round((def.top - 20) / 4.4),
+    VELOCIDAD: Math.round((def.top - 17) / 3.6),
     BLINDAJE: Math.round(def.hp / 38),
     MANEJO: Math.round((def.handling - 1.6) * 4),
     ARMA: Math.round(Math.min(5, (def.dmg * def.fireRate) / 12)),
@@ -31,6 +31,7 @@ export class Vehicle {
     this.radius = 0.95; this.bumpCd = 0; this.fwdSpeed = 0; this.surface = 'track';
     this.lap = 0; this.lastS = 0; this.half = true; this.finished = false;
     this.pitch = 0; this.roll = 0; this.landed = 0;
+    this.steerS = 0; this.steerRate = 10; this.gripMul = 1; this.speedMul = 1;
   }
   place(s, lat) {
     const t = this.track.tangentAt(s);
@@ -58,18 +59,19 @@ export class Vehicle {
     const sf = { track: 1, floor: 0.7, rug: 0.38, puddle: 1 }[surf];
     const gripF = surf === 'puddle' ? 0.12 : 1;
     this.turboOn = ctl.turbo && this.turbo > 0.02 && !this.air && this.stun <= 0;
-    if (this.turboOn) this.turbo = Math.max(0, this.turbo - dt * 0.28);
-    const max = d.top * sf * (this.turboOn ? 1.45 : 1) * (this.stun > 0 ? 0.35 : 1);
+    if (this.turboOn) this.turbo = Math.max(0, this.turbo - dt * 0.4);
+    const max = d.top * this.speedMul * sf * (this.turboOn ? 1.55 : 1) * (this.stun > 0 ? 0.35 : 1);
+    this.steerS += (ctl.steer - this.steerS) * Math.min(1, dt * this.steerRate);
 
     if (!this.air) {
       const thr = this.stun > 0 ? 0 : ctl.throttle;
-      if (thr > 0) { if (fs < max) fs += d.accel * thr * dt * (this.turboOn ? 1.8 : 1); }
+      if (thr > 0) { if (fs < max) fs += d.accel * this.speedMul * thr * dt * (this.turboOn ? 2 : 1); }
       else if (thr < 0) { if (fs > 0) fs -= 45 * dt; else if (fs > -11) fs += d.accel * 0.6 * thr * dt; }
       else fs -= Math.sign(fs) * Math.min(Math.abs(fs), 7 * dt);
       if (fs > max) fs -= (fs - max) * (surf === 'rug' ? 4 : 2.2) * dt;
-      const steerK = Math.max(-1, Math.min(1, fs / 7)) * (1 - 0.3 * Math.min(1, Math.abs(fs) / d.top));
-      this.heading -= (this.stun > 0 ? 0 : ctl.steer) * d.handling * dt * steerK;
-      const k = Math.exp(-d.grip * gripF * dt);
+      const steerK = Math.max(-1, Math.min(1, fs / 7)) * (1 - 0.42 * Math.min(1, Math.abs(fs) / (d.top * this.speedMul)));
+      this.heading -= (this.stun > 0 ? 0 : this.steerS) * d.handling * dt * steerK;
+      const k = Math.exp(-d.grip * this.gripMul * gripF * dt);
       lx *= k; lz *= k;
     } else {
       this.heading -= ctl.steer * 0.6 * dt;
@@ -127,9 +129,9 @@ export class Vehicle {
     this.lastS = s;
 
     // Turbo se recarga solo
-    if (!this.turboOn) this.turbo = Math.min(1, this.turbo + dt * 0.035);
+    if (!this.turboOn) this.turbo = Math.min(1, this.turbo + dt * 0.03);
     this.fireCd -= dt;
-    this.syncMesh(dt, ctl.steer);
+    this.syncMesh(dt, this.steerS);
   }
 
   syncMesh(dt, steer = 0) {

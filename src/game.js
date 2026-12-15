@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import { Track } from './track.js';
 import { buildKitchen, collide } from './world.js';
 import { Vehicle, VEHICLES } from './vehicle.js';
-import { buildWindup, buildSoldier, buildBookTower, buildTurret, buildTrap, buildPickup, buildGate, buildVacuum, buildCan, plainMat, toyMat } from './models.js';
+import { buildWindup, buildSoldier, buildBookTower, buildTurret, buildTrap, buildPickup, buildGate, buildVacuum, buildCan, plainMat, toyMat, ITEM_INFO } from './models.js';
 import { labelTex, toTex } from './textures.js';
 import { Particles } from './fx.js';
 import { input, pollInput } from './input.js';
 import { sfx, setEngine, setVacuum, initAudio } from './audio.js';
 import { FPS } from './fps.js';
 import { MISSIONS } from './missions.js';
+import { settings, diff, SPEED, ASSIST, CAM } from './settings.js';
 
 const V = THREE.Vector3;
 const tmpV = new V(), tmpV2 = new V();
@@ -64,6 +65,23 @@ export class Game {
     this.laserGeo = new THREE.CylinderGeometry(0.03, 0.03, 1, 6); this.laserGeo.translate(0, 0.5, 0);
   }
 
+  applySettings() {
+    const hi = settings.quality === 1;
+    this.sun.castShadow = hi;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, hi ? (this.mobile ? 1.5 : 2) : 1));
+    this.resize();
+    const v = this.player;
+    if (v) this.tuneVehicle(v, true);
+    for (const r of this.rivals || []) this.tuneVehicle(r, false);
+  }
+  tuneVehicle(v, isPlayer) {
+    v.speedMul = SPEED[settings.speed];
+    if (isPlayer) { const a = ASSIST[settings.assist]; v.steerRate = a.steer; v.gripMul = a.grip; }
+    else { v.steerRate = 12; v.gripMul = 1.1; }
+  }
+  // Nivel de agresividad: dificultad elegida x número de misión
+  lvl() { return 1 + ((this.mission ? this.mission.num : 1) - 1) * 0.18; }
+
   resize() {
     const w = innerWidth, h = innerHeight;
     this.renderer.setSize(w, h, false);
@@ -81,6 +99,14 @@ export class Game {
     g.position.set(55, 0, -92);
     this.scene.add(g); this.showcase = g;
   }
+  dimShowcase(on) {
+    if (!this.showcase) return;
+    this.showcase.userData.car.traverse(o => {
+      if (!o.isMesh) return;
+      if (!o.userData.mat0) o.userData.mat0 = o.material;
+      o.material = on ? (this._dark || (this._dark = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 }))) : o.userData.mat0;
+    });
+  }
   hideShowcase() { if (this.showcase) { this.scene.remove(this.showcase); this.showcase = null; } }
 
   // ---------- Misiones ----------
@@ -94,7 +120,7 @@ export class Game {
     const dyn = this.dyn = new THREE.Group(); this.scene.add(dyn);
     this.colliders = this.staticColliders.slice();
     this.rivals = []; this.enemies = []; this.bullets = []; this.pickups = []; this.gates = []; this.soldiers = []; this.lasers = [];
-    this.score = 0; this.derribos = 0; this.rockets = 1; this.finishOrder = []; this.time = 0;
+    this.score = 0; this.derribos = 0; this.item = { kind: 'rocket', n: 1 }; this.hazards = []; this.finishOrder = []; this.time = 0;
     this.vacuum = null; this.fpsOn = false; this.result = null; this.resetCd = 0;
 
     const def = VEHICLES[vehId];
@@ -102,7 +128,8 @@ export class Game {
     dyn.add(model.group);
     model.group.traverse(o => { if (o.isMesh) o.castShadow = true; });
     const p = this.player = new Vehicle(def, model, this.track, this.world);
-    p.isPlayer = true;
+    p.isPlayer = true; this.tuneVehicle(p, true);
+    this.combo = 0; this.lastDerribo = -9; this.lapStart = 0; this.bestLap = Infinity; this.wrongT = 0;
     const L = this.track.L;
 
     if (M.type === 'race' || M.type === 'vacuum') {
@@ -115,12 +142,12 @@ export class Game {
       for (let i = 0; i <= n; i++) {
         if (i === ps) continue;
         const [name, col] = RIVALS[k++ % RIVALS.length];
-        const rd = { ...VEHICLES.windup, name, top: 32 + Math.random() * 2, accel: 25, grip: 6.2, handling: 2.7, hp: 60 };
+        const rd = { ...VEHICLES.windup, name, top: 27.5 + Math.random() * 1.5, accel: 23, grip: 7, handling: 2.7, hp: 60 };
         const rm = buildWindup(col, false);
         dyn.add(rm.group);
         const r = new Vehicle(rd, rm, this.track, this.world);
         r.baseTop = rd.top; r.name = name; r.color = col; r.laneOff = (Math.random() - 0.5) * 3; r.laneT = 0; r.skill = 0.95 + Math.random() * 0.07; r.lastHit = -99;
-        r.place(L + slots[i][0], slots[i][1]);
+        r.place(L + slots[i][0], slots[i][1]); this.tuneVehicle(r, false);
         r.lap = -1; this.rivals.push(r);
       }
       p.lap = -1;
@@ -131,7 +158,7 @@ export class Game {
       this.spawnHazards(M);
       this.spawnGates();
       this.buildArena();
-      this.timeLeft = M.startTime;
+      this.timeLeft = M.startTime * diff().time;
     }
     this.camHeading = p.heading;
     this.camPos.copy(p.pos).add(new V(-Math.sin(p.heading) * 7, 3, -Math.cos(p.heading) * 7));
@@ -197,12 +224,12 @@ export class Game {
       this.dyn.add(t.group);
       this.enemies.push({ kind: 'trap', mesh: t.group, bar: t.bar, pos: new V(pos.x, 0.4, pos.z), r: 1.3, hp: 1, alive: true, armed: true, timer: 0, pts: 50 });
     }
-    const kinds = ['rocket', 'repair', 'turbo'];
+    const kinds = ['rocket', 'marbles', 'repair', 'glue', 'turbo', 'trap'];
     if (M.pickups) M.pickups.forEach((u, j) => {
       [-2.4, 0, 2.4].forEach((lat, k) => {
         const s = u * L;
         const pos = this.track.pointAt(s, lat); pos.y = this.track.heightAt(s) + 1;
-        const kind = kinds[(j + k) % 3];
+        const kind = kinds[(j * 3 + k) % kinds.length];
         const m = buildPickup(kind); m.position.copy(pos); this.dyn.add(m);
         this.pickups.push({ kind, mesh: m, pos, timer: 0 });
       });
@@ -283,7 +310,8 @@ export class Game {
     this.fpsCtl.start(new V(a.x0 + 2.5, 0, a.z1 - 2.5), Math.atan2(-1, 1) + Math.PI);
     const start = new V(a.x0 + 2.5, 0, a.z1 - 2.5);
     this.fpsCtl.yaw = Math.atan2(-(a.C.x - start.x), -(a.C.z - start.z));
-    this.timeLeft = this.mission.fpsTime;
+    this.timeLeft = this.mission.fpsTime * diff().time;
+    setEngine(0, false); setVacuum(0);
     this.soldiers = [];
     this.arenaSpots.forEach((s, i) => {
       const far = s.far, perp = s.perp;
@@ -295,7 +323,7 @@ export class Game {
     this.rushTimer = 6; this.rushers = this.mission.rushers;
     this.fpsTotal = this.soldiers.length + this.rushers;
     this.hud.msg('¡A PIE! LIMPIA LA ALACENA', 'big');
-    this.hud.setObjective('ELIMINA A TODOS LOS SOLDADOS');
+    this.hud.setObjective('ELIMINA A TODOS LOS SOLDADOS'); this.hud.speedLines(0); this.hud.wrongWay(false);
     if (!input.touch && !this.mobile) try { this.renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch {}
   }
   addSoldier(hide, peek, rusher) {
@@ -310,6 +338,7 @@ export class Game {
 
   // ---------- Disparos ----------
   fireBullet(from, dir, speed, dmg, owner, kind = 'bullet', extra = {}) {
+    if (!this.dyn) return;
     let mesh;
     if (kind === 'band') { mesh = new THREE.Mesh(this.bandGeo, this.bandMat); }
     else if (kind === 'rocket') { mesh = new THREE.Mesh(this.rocketGeo, this.rocketMat); }
@@ -331,7 +360,7 @@ export class Game {
       if (sc < bs) { bs = sc; best = obj; }
     };
     for (const r of this.rivals) if (r.alive !== false && r.wrecked <= 0) test(r.pos, { pos: r.pos, y: r.y + 0.6, vel: r.vel, ref: r });
-    for (const e of this.enemies) if (e.alive && !(e.kind === 'trap' && !e.armed)) test(e.pos, { pos: e.pos, y: e.pos.y, vel: null, ref: e });
+    for (const e of this.enemies) if (e.alive && e.owner !== 'player' && !(e.kind === 'trap' && !e.armed)) test(e.pos, { pos: e.pos, y: e.pos.y, vel: null, ref: e });
     return best;
   }
 
@@ -351,7 +380,8 @@ export class Game {
     // girar el arma hacia el objetivo
     const local = wrapA(Math.atan2(dir.x, dir.z) - p.heading);
     p.model.gun.rotation.y += (local - p.model.gun.rotation.y) * Math.min(1, dt * 20);
-    if (input.fire && p.fireCd <= 0 && p.wrecked <= 0) {
+    const autoF = input.touch && settings.autofire === 1 && target && target.pos.distanceTo(p.pos) < 40;
+    if ((input.fire || autoF) && p.fireCd <= 0 && p.wrecked <= 0) {
       p.fireCd = 1 / d.fireRate;
       const n = d.name === 'Coloso Hot Rod' ? 4 : 1;
       for (let i = 0; i < n; i++) {
@@ -363,12 +393,59 @@ export class Game {
       sfx(d.splash ? 'cannon' : 'shot');
       if (d.splash) this.shake = Math.max(this.shake, 0.25);
     }
-    if (input.rocket && this.rockets > 0 && p.wrecked <= 0) {
-      this.rockets--;
+    if (input.rocket && this.item && this.item.n > 0 && p.wrecked <= 0) this.useItem(fx, fz);
+  }
+
+  // ---------- Objetos: cohete y trampas que sueltas ----------
+  useItem(fx, fz) {
+    const p = this.player, it = this.item;
+    it.n--;
+    const behind = new V(p.pos.x - fx * 2.4, 0, p.pos.z - fz * 2.4);
+    if (it.kind === 'rocket') {
       const t2 = this.pickTarget(p.pos, fx, fz, 80, 0.5);
       const from = p.pos.clone().setY(p.y + 1.2);
       this.fireBullet(from, new V(fx, 0.05, fz), 50 + Math.max(0, p.speed), 80, 'player', 'rocket', { target: t2 && t2.ref, splash: 4.5, life: 3 });
       sfx('rocket');
+    } else if (it.kind === 'marbles') {
+      const g = new THREE.Group();
+      const cols = [0x4fb0ff, 0xff5a7a, 0x6bff8a, 0xffd23a];
+      for (let i = 0; i < 12; i++) {
+        const m = new THREE.Mesh(this.marbleGeo || (this.marbleGeo = new THREE.SphereGeometry(0.2, 10, 8)), plainMat(cols[i % 4], 0.05, 0.1, { transparent: true, opacity: 0.9 }));
+        m.position.set((Math.random() - 0.5) * 3.4, 0.2, (Math.random() - 0.5) * 3.4); m.castShadow = true; g.add(m);
+      }
+      g.position.copy(behind); this.dyn.add(g);
+      this.hazards.push({ kind: 'marbles', pos: behind, r: 2.2, life: 18, arm: 0.6, mesh: g });
+      sfx('snap'); this.hud.msg('¡CANICAS AL PISO!');
+    } else if (it.kind === 'glue') {
+      const m = new THREE.Mesh(new THREE.CircleGeometry(3, 24), new THREE.MeshStandardMaterial({ color: 0xf4eebc, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.85 }));
+      m.rotation.x = -Math.PI / 2; m.position.copy(behind).setY(this.track.heightAt(p.near.s) + 0.05); m.scale.set(1, 0.8, 1); this.dyn.add(m);
+      this.hazards.push({ kind: 'glue', pos: behind, r: 3, life: 16, arm: 0.6, mesh: m });
+      sfx('land'); this.hud.msg('¡CHARCO DE PEGAMENTO!');
+    } else if (it.kind === 'trap') {
+      const t = buildTrap(); t.group.position.copy(behind).setY(this.track.heightAt(p.near.s)); t.group.rotation.y = p.heading;
+      this.dyn.add(t.group);
+      this.enemies.push({ kind: 'trap', owner: 'player', mesh: t.group, bar: t.bar, pos: new V(behind.x, 0.4, behind.z), r: 1.3, hp: 1, alive: true, armed: true, timer: 0, pts: 0, arm: 0.6 });
+      sfx('snap'); this.hud.msg('¡RATONERA PUESTA!');
+    }
+    if (it.n <= 0) this.item = null;
+  }
+
+  updateHazards(dt) {
+    for (let i = this.hazards.length - 1; i >= 0; i--) {
+      const h = this.hazards[i];
+      h.life -= dt; h.arm -= dt;
+      if (h.life < 1) h.mesh.scale.setScalar(Math.max(0.01, h.life));
+      if (h.life <= 0) { this.dyn.remove(h.mesh); this.hazards.splice(i, 1); continue; }
+      if (h.arm > 0) continue;
+      for (const v of [this.player, ...this.rivals]) {
+        if (v.alive === false || v.wrecked > 0 || v.air) continue;
+        if (Math.hypot(v.pos.x - h.pos.x, v.pos.z - h.pos.z) > h.r) continue;
+        if (h.kind === 'glue') { v.vel.multiplyScalar(Math.exp(-3.2 * dt)); if (!v.isPlayer) v.lastHit = this.time; }
+        else if (h.kind === 'marbles' && (v.hazCd || 0) < this.time) {
+          v.hazCd = this.time + 1.2; v.spin = 0.55; v.stun = 0.6; v.vel.multiplyScalar(0.65);
+          if (v.isPlayer) this.hud.msg('¡CANICAS!', 'bad'); else { v.lastHit = this.time; this.addScore(100, `${v.name.toUpperCase()} DERRAPA +100`); }
+        }
+      }
     }
   }
 
@@ -387,7 +464,12 @@ export class Game {
     sfx('boom'); this.shake = Math.max(this.shake, v.isPlayer ? 0.8 : 0.4);
     if (v.isPlayer) { this.hud.center('¡DESTRUIDO!', 'bad'); }
     else if (byPlayer || this.time - v.lastHit < 3) {
-      this.derribos++; this.addScore(300, 'DERRIBO +300', 'derribo'); sfx('derribo');
+      this.derribos++;
+      this.combo = this.time - this.lastDerribo < 5 ? this.combo + 1 : 1; this.lastDerribo = this.time;
+      const pts = 300 * this.combo;
+      const name = ['', 'DERRIBO', 'DOBLE DERRIBO', 'TRIPLE DERRIBO', 'MASACRE'][Math.min(4, this.combo)];
+      this.addScore(pts, `${name} +${pts}`, 'derribo'); sfx('derribo');
+      if (this.combo > 1) this.hud.combo(this.combo);
       this.player.turbo = Math.min(1, this.player.turbo + 0.3);
     }
   }
@@ -407,9 +489,13 @@ export class Game {
     e.bar.rotation.x = -Math.PI * 0.95;
     if (v) {
       v.stun = 1.0; v.spin = 0.7; v.air = true; v.vy = 7; v.vel.multiplyScalar(0.35);
-      this.damageVehicle(v, 18, false);
+      const mine = e.owner === 'player';
+      if (mine) v.lastHit = this.time;
+      this.damageVehicle(v, mine ? 30 : 18, mine);
       if (v.isPlayer) this.hud.msg('¡RATONERA!', 'bad');
+      else if (mine) this.addScore(150, `¡${v.name.toUpperCase()} CAYÓ EN TU RATONERA! +150`, 'derribo');
     }
+    if (e.owner === 'player') { e.timer = Infinity; e.alive = false; setTimeout(() => this.dyn && this.dyn.remove(e.mesh), 1500); }
   }
 
   // ---------- Bucle ----------
@@ -503,7 +589,7 @@ export class Game {
   }
 
   animateProps(dt) {
-    for (const pk of this.pickups) { pk.mesh.rotation.y += dt * 2; pk.mesh.position.y = pk.pos.y + Math.sin(this.t * 3 + pk.pos.x) * 0.2; }
+    for (const pk of this.pickups) { pk.mesh.userData.item.rotation.y += dt * 2.5; pk.mesh.position.y = pk.pos.y + Math.sin(this.t * 3 + pk.pos.x) * 0.2; }
     if (this.vacuum) this.vacuum.brush.rotation.x += dt * 25;
     for (const g of this.gates) if (g.mesh.visible) g.mesh.userData.beam.rotation.y += dt;
   }
@@ -529,10 +615,10 @@ export class Game {
     const tp = tr.pointAt(look, lane, tmpV);
     if (dist < 4 && Math.abs(dprog) < 2.5 && p.wrecked <= 0 && !this.fpsOn) tp.copy(p.pos);
     const des = Math.atan2(tp.x - r.pos.x, tp.z - r.pos.z);
-    const diff = wrapA(des - r.heading);
-    const rubber = clamp(1 + dprog / 260, 0.84, 1.2);
+    const dh = wrapA(des - r.heading);
+    const rubber = clamp(1 + dprog / 260, 0.86, 1.2) * diff().rubber;
     r.def.top = r.baseTop * r.skill * rubber;
-    const ctl = { steer: clamp(-diff * 2.6, -1, 1), throttle: Math.abs(diff) > 0.8 ? 0.4 : 1, turbo: dprog > 40 && Math.random() < 0.02 };
+    const ctl = { steer: clamp(-dh * 2.6, -1, 1), throttle: Math.abs(dh) > 0.8 ? 0.4 : 1, turbo: dprog > 40 && Math.random() < 0.02 };
     r.update(dt, ctl, (ev, v, x) => this.vehicleEvent(ev, v, x));
   }
 
@@ -553,8 +639,11 @@ export class Game {
     const p = this.player;
     if (p.lap >= M.laps) { this.finishRace(); return; }
     if (p.lap > 0) {
+      const lt = this.time - this.lapStart; this.lapStart = this.time;
+      const best = lt < this.bestLap; if (best) this.bestLap = lt;
       this.hud.center(p.lap === M.laps - 1 ? '¡ÚLTIMA VUELTA!' : `VUELTA ${p.lap + 1}`, 'go');
-    }
+      this.hud.msg(`VUELTA ${p.lap}: ${this.fmtTime(lt)}${best ? '  ¡MEJOR!' : ''}`, best ? 'gate' : '');
+    } else this.lapStart = this.time;
   }
 
   updateDriving(dt) {
@@ -582,6 +671,7 @@ export class Game {
     this.updateEnemies(dt);
     this.updateBullets(dt);
     this.updatePickups(dt);
+    this.updateHazards(dt);
     this.animateProps(dt);
     // Choques con objetos de la cocina
     for (const v of [p, ...this.rivals]) {
@@ -641,8 +731,10 @@ export class Game {
     for (const e of this.enemies) {
       if (e.kind === 'trap') {
         if (!e.armed) { e.timer -= dt; if (e.timer <= 0) { e.armed = true; e.alive = true; e.bar.rotation.x = 0; } continue; }
+        if (e.owner === 'player' && (e.arm -= dt) > 0) continue;
         for (const v of [p, ...this.rivals]) {
-          if (v.alive === false || v.wrecked > 0 || v.y > 0.6) continue;
+          if (v.alive === false || v.wrecked > 0 || v.y > 0.6 + this.track.heightAt(v.near.s)) continue;
+          if (e.owner === 'player' && v === p) continue;
           if (Math.hypot(v.pos.x - e.pos.x, v.pos.z - e.pos.z) < 1.4) { this.snapTrap(e, v); break; }
         }
         continue;
@@ -653,16 +745,18 @@ export class Game {
         e.mesh.rotation.y = Math.atan2(dx, dz);
         if (d > 55) { e.aim = 0; if (e.laser) e.laser.visible = false; continue; }
         e.cd -= dt;
-        if (e.cd <= 0 && e.aim <= 0) { e.aim = 0.9; sfx('laser'); }
+        if (e.cd <= 0 && e.aim <= 0) { e.aim = 0.95 * diff().aim / Math.sqrt(this.lvl()); this.laserSfx(); }
         if (e.aim > 0) {
           e.aim -= dt;
-          const lead = d / 75;
+          const bs = 75 * diff().bspd * Math.sqrt(this.lvl());
+          const lead = d / bs;
           const tp = new V(p.pos.x + p.vel.x * lead, p.y + 0.6, p.pos.z + p.vel.z * lead);
           this.setLaser(e, e.pos, tp);
           if (e.aim <= 0) {
-            e.laser.visible = false; e.cd = 2.2 + Math.random() * 2;
+            e.laser.visible = false; e.cd = (2.2 + Math.random() * 2) * diff().cd / this.lvl();
             const dir = tp.clone().sub(e.pos).normalize();
-            this.fireBullet(e.pos.clone(), dir, 75, 14, 'enemy');
+            this.fireBullet(e.pos.clone(), dir, bs, 14 * diff().dmg, 'enemy');
+            if (settings.diff === 2 || this.lvl() > 1.3) setTimeout(() => { if (e.alive && this.state === 'playing' && !this.fpsOn) this.fireBullet(e.pos.clone(), tp.clone().addScaledVector(p.vel, 0.12).sub(e.pos).normalize(), bs, 14 * diff().dmg, 'enemy'); }, 150);
             sfx('shot');
           }
         }
@@ -672,15 +766,17 @@ export class Game {
         if (d > 40) continue;
         e.cd -= dt;
         if (e.cd <= 0) {
-          e.cd = 2.3;
+          e.cd = 2.3 * diff().cd / this.lvl();
           const lead = d / 38;
           const base = Math.atan2(p.pos.x + p.vel.x * lead - e.pos.x, p.pos.z + p.vel.z * lead - e.pos.z);
-          for (const off of [-0.12, 0, 0.12]) this.fireBullet(e.pos.clone(), new V(Math.sin(base + off), 0, Math.cos(base + off)), 38, 10, 'enemy', 'band');
+          const offs = this.lvl() > 1.1 || settings.diff === 2 ? [-0.2, -0.1, 0, 0.1, 0.2] : [-0.12, 0, 0.12];
+          for (const off of offs) this.fireBullet(e.pos.clone(), new V(Math.sin(base + off), 0, Math.cos(base + off)), 38 * diff().bspd, 10 * diff().dmg, 'enemy', 'band');
           sfx('band');
         }
       }
     }
   }
+  laserSfx() { if (this.t - (this._lsfx || -9) > 0.6) { this._lsfx = this.t; sfx('laser'); } }
   setLaser(e, from, to) {
     if (!e.laser) { e.laser = new THREE.Mesh(this.laserGeo, this.laserMat); this.dyn.add(e.laser); }
     const l = e.laser; l.visible = true;
@@ -710,14 +806,14 @@ export class Game {
         for (const r of this.rivals) {
           if (r.alive === false || r.wrecked > 0) continue;
           if (Math.hypot(b.pos.x - r.pos.x, b.pos.z - r.pos.z) < 1.2 && Math.abs(b.pos.y - (r.y + 0.6)) < 1.2) {
-            this.damageVehicle(r, b.dmg, true); dead = true;
+            this.damageVehicle(r, b.dmg, true); dead = true; this.hud.hitmark();
             this.fx.spawn(b.pos, 6, 0xfff0a0, 5, 0.2, 0.1, -10); break;
           }
         }
         if (!dead) for (const e of this.enemies) {
-          if (!e.alive || (e.kind === 'trap' && !e.armed)) continue;
+          if (!e.alive || e.owner === 'player' || (e.kind === 'trap' && !e.armed)) continue;
           if (b.pos.distanceTo(e.pos) < e.r + 0.4) {
-            e.hp -= b.dmg; dead = true; sfx('hit');
+            e.hp -= b.dmg; dead = true; sfx('hit'); this.hud.hitmark();
             this.fx.spawn(b.pos, 6, 0xfff0a0, 5, 0.2, 0.1, -10);
             if (e.hp <= 0) this.killEnemy(e);
             break;
@@ -758,10 +854,14 @@ export class Game {
       if (pk.timer > 0) { pk.timer -= dt; if (pk.timer <= 0) pk.mesh.visible = true; continue; }
       if (p.wrecked <= 0 && Math.hypot(p.pos.x - pk.pos.x, p.pos.z - pk.pos.z) < 2 && Math.abs(p.y + 0.5 - pk.pos.y) < 2) {
         pk.timer = 9; pk.mesh.visible = false; sfx('pickup');
-        if (pk.kind === 'rocket') { this.rockets = Math.min(3, this.rockets + 1); this.hud.msg('+1 COHETE (E)'); }
+        const info = ITEM_INFO[pk.kind];
+        if (['rocket', 'marbles', 'glue', 'trap'].includes(pk.kind)) {
+          if (this.item && this.item.kind === pk.kind) this.item.n = Math.min(3, this.item.n + 1); else this.item = { kind: pk.kind, n: 1 };
+          this.hud.msg(`${info.name}: ${info.hint}`, 'gate');
+        }
         if (pk.kind === 'repair') { p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.35); this.hud.msg('+ BLINDAJE'); }
         if (pk.kind === 'turbo') { p.turbo = Math.min(1, p.turbo + 0.45); this.hud.msg('+ TURBO (SHIFT)'); }
-        this.fx.spawn(pk.pos, 14, pk.kind === 'rocket' ? 0xff6a1a : pk.kind === 'repair' ? 0x38c75a : 0x2a9df4, 6, 0.4, 0.15, -6);
+        this.fx.spawn(pk.pos, 14, info.color, 6, 0.4, 0.15, -6);
       }
     }
   }
@@ -774,8 +874,9 @@ export class Game {
       const gap = pp - v.prog;
       // la aspiradora se adapta a tu carrito: al principio da chance, luego iguala tu velocidad máxima
       const top = p.def.top, M = this.mission;
-      let sp = top * Math.min(M.vacMax, M.vacBase + this.time * M.vacRamp);
+      let sp = top * p.speedMul * Math.min(M.vacMax, M.vacBase + this.time * M.vacRamp) * (0.97 + settings.diff * 0.03);
       if (gap > 30) sp = Math.max(sp, Math.abs(p.speed) + 6 + this.time * 0.12);
+      if (gap < 12 && settings.diff === 0) sp *= 0.9;
       v.prog += sp * dt;
     }
     const s = v.prog;
@@ -862,12 +963,12 @@ export class Game {
         continue;
       }
       if (s.state === 'hide') { m.position.lerp(s.hide, Math.min(1, dt * 8)); if (s.t <= 0) { s.state = 'out'; s.t = 0.35; } }
-      else if (s.state === 'out') { m.position.lerp(s.peek, Math.min(1, dt * 10)); if (s.t <= 0) { s.state = 'aim'; s.t = 0.75; sfx('laser'); } }
+      else if (s.state === 'out') { m.position.lerp(s.peek, Math.min(1, dt * 10)); if (s.t <= 0) { s.state = 'aim'; s.t = 0.75 * diff().aim / Math.sqrt(this.lvl()); this.laserSfx(); } }
       else if (s.state === 'aim') {
         const from = m.position.clone().setY(1.05);
         this.setLaser(s, from, eye);
         if (s.t <= 0) { s.laser.visible = false; this.fpsEnemyShot(from, eye, 0.03); s.state = 'back'; s.t = 0.4; }
-      } else if (s.state === 'back') { if (s.t <= 0) { s.state = 'hide'; s.t = 1.2 + Math.random() * 2.2; } }
+      } else if (s.state === 'back') { if (s.t <= 0) { s.state = 'hide'; s.t = (1.2 + Math.random() * 2.2) * diff().cd; } }
     }
     left += this.rushers;
     // balas enemigas
@@ -885,6 +986,7 @@ export class Game {
       if (dead) { this.dyn.remove(b.mesh); this.bullets.splice(i, 1); }
     }
     this.hud.setFps(f.ammo, f.mag, left, f.reload > 0);
+    this.hud.warn(this.soldiers.some(s => s.alive && s.state === 'aim') ? '¡TE APUNTAN!' : '');
     this.hud.setHp(f.hp / 100);
     this.hud.setTimer(this.fmtTime(this.timeLeft), this.timeLeft < 10);
     this.hud.setScore(this.score);
@@ -898,9 +1000,10 @@ export class Game {
   fpsEnemyShot(from, to, inacc) {
     const dir = to.clone().sub(from).normalize();
     dir.x += (Math.random() - 0.5) * inacc * 2; dir.y += (Math.random() - 0.5) * inacc; dir.z += (Math.random() - 0.5) * inacc * 2;
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), this.ebulletMat);
+    if (!this.ebGeo) this.ebGeo = new THREE.SphereGeometry(0.09, 8, 6);
+    const mesh = new THREE.Mesh(this.ebGeo, this.ebulletMat);
     mesh.position.copy(from); this.dyn.add(mesh);
-    this.bullets.push({ mesh, pos: from.clone(), vel: dir.normalize().multiplyScalar(26), life: 3, dmg: 9, owner: 'enemy' });
+    this.bullets.push({ mesh, pos: from.clone(), vel: dir.normalize().multiplyScalar(26 * diff().bspd), life: 3, dmg: 9 * diff().dmg, owner: 'enemy' });
     sfx('shot');
   }
   fpsShoot() {
@@ -930,7 +1033,7 @@ export class Game {
     if (point) this.fx.spawn(point, 6, soldier ? 0xd8c090 : 0xe8dcc0, 3, 0.25, 0.06, -10);
     if (soldier) {
       const dmg = head ? 45 : 20;
-      soldier.hp -= dmg; sfx('hit');
+      soldier.hp -= dmg; sfx('hit'); this.hud.hitmark(head);
       if (soldier.hp <= 0) {
         soldier.alive = false; soldier.fall = 0; if (soldier.laser) soldier.laser.visible = false;
         this.addScore(head ? 250 : 150, head ? '¡TIRO A LA CABEZA! +250' : 'SOLDADO ABATIDO +150', 'derribo'); sfx('derribo');
@@ -941,7 +1044,8 @@ export class Game {
   updateChaseCam(dt) {
     const p = this.player, cam = this.camera;
     this.camHeading += wrapA(p.heading - this.camHeading) * Math.min(1, dt * 5);
-    const back = 6.4 + Math.max(0, p.speed) * 0.03, up = 2.5;
+    const cs = CAM[settings.cam];
+    const back = cs.back + Math.max(0, p.speed) * 0.03, up = cs.up;
     const want = tmpV.set(p.pos.x - Math.sin(this.camHeading) * back, p.y + up, p.pos.z - Math.cos(this.camHeading) * back);
     this.camPos.lerp(want, Math.min(1, dt * 9));
     cam.position.copy(this.camPos);
@@ -976,7 +1080,12 @@ export class Game {
       h.setTimer(this.fmtTime(this.timeLeft), this.timeLeft < 10);
       h.setLap(`PORTERÍA ${Math.min(this.gateIdx + 1, this.gates.length)}/${this.gates.length}`);
     }
-    h.setHp(p.hp / p.maxHp); h.setRockets(this.rockets); h.setScore(this.score);
+    h.setHp(p.hp / p.maxHp); h.setItem(this.item, ITEM_INFO); h.setScore(this.score);
+    h.speedLines(p.turboOn ? 1 : clamp((p.speed - p.def.top * p.speedMul * 0.8) / (p.def.top * 0.5), 0, 0.6));
+    h.warn(this.enemies.some(e => e.alive && e.aim > 0) ? '¡TE APUNTAN!' : '');
+    const tg = this.track.tangentAt(p.near.s);
+    if (p.vel.x * tg.x + p.vel.z * tg.z < -4 && !this.gates.length) this.wrongT += 1 / 30; else this.wrongT = 0;
+    h.wrongWay(this.wrongT > 1);
     h.drawSpeedo(Math.abs(p.speed) * KMH, p.def.top * KMH * 1.1, p.turbo, p.turboOn);
     const others = this.rivals.filter(r => r.alive !== false).map(r => ({ x: r.pos.x, z: r.pos.z, color: r.color }));
     for (const e of this.enemies) if (e.alive && e.kind !== 'trap') others.push({ x: e.pos.x, z: e.pos.z, color: '#ff8c1a', r: 2.2 });
@@ -1020,7 +1129,7 @@ export class Game {
     this.state = 'finished'; this.finishTimer = win ? 2.2 : 1.8;
     this.hud.center(title, win ? 'go' : 'bad');
     sfx(win ? 'win' : 'lose');
-    setEngine(0, false); setVacuum(0);
+    setEngine(0, false); setVacuum(0); this.hud.warn(''); this.hud.wrongWay(false); this.hud.speedLines(0);
     if (this.fpsOn && document.pointerLockElement) document.exitPointerLock();
   }
 }

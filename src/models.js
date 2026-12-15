@@ -205,14 +205,64 @@ export function buildTrap() {
   return { group: g, bar };
 }
 
-export function buildPickup(kind) {
+// Premios en 3D dentro de una burbuja, con su nombre flotando
+export const ITEM_INFO = {
+  rocket: { name: 'COHETE', color: 0xff6a1a, hint: 'Teledirigido: persigue al de enfrente' },
+  marbles: { name: 'CANICAS', color: 0x4fb0ff, hint: 'Suéltalas atrás: los rivales derrapan' },
+  glue: { name: 'PEGAMENTO', color: 0xf2e27a, hint: 'Charco atrás: el que lo pisa se queda pegado' },
+  trap: { name: 'RATONERA', color: 0xc89a5e, hint: 'Déjala atrás: voltea al que la pise' },
+  repair: { name: 'BLINDAJE', color: 0x38c75a, hint: 'Repara tu carrito' },
+  turbo: { name: 'TURBO', color: 0x2a9df4, hint: 'Llena la barra de turbo' },
+};
+function textSprite(text, color) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const g = c.getContext('2d');
+  g.font = 'bold italic 40px Oswald, Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 8; g.strokeStyle = '#111'; g.strokeText(text, 128, 34);
+  g.fillStyle = '#' + color.toString(16).padStart(6, '0'); g.fillText(text, 128, 34);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false, transparent: true }));
+  sp.scale.set(2.4, 0.6, 1);
+  return sp;
+}
+export function buildItemModel(kind) {
   const g = new THREE.Group();
-  const colors = { rocket: 0xff6a1a, repair: 0x38c75a, turbo: 0x2a9df4 };
-  const c = colors[kind];
-  const crate = box(1.1, 1.1, 1.1, plainMat(0xffffff, 0.4, 0, { color: c, emissive: c, emissiveIntensity: 0.35, transparent: true, opacity: 0.9 }));
-  g.add(crate);
-  const inner = box(0.5, 0.5, 0.5, plainMat(0xffffff, 0.3, 0, { emissive: 0xffffff, emissiveIntensity: 0.6 }));
-  g.add(inner);
+  if (kind === 'rocket') {
+    const body = cyl(0.16, 0.16, 0.8, toyMat('#d8d8d8', 0.4, 0.5)); body.rotation.z = Math.PI / 2; g.add(body);
+    const nose = cyl(0.01, 0.16, 0.3, toyMat('#c0261f')); nose.rotation.z = -Math.PI / 2; nose.position.x = 0.55; g.add(nose);
+    for (let i = 0; i < 4; i++) { const f = box(0.25, 0.02, 0.18, toyMat('#c0261f'), -0.35, 0, 0); f.rotation.x = i * Math.PI / 2; g.add(f); }
+    const flame = cyl(0.12, 0.02, 0.3, new THREE.MeshBasicMaterial({ color: 0xffa030, toneMapped: false })); flame.rotation.z = Math.PI / 2; flame.position.x = -0.55; g.add(flame);
+  } else if (kind === 'marbles') {
+    [0x4fb0ff, 0xff5a7a, 0x6bff8a, 0xffd23a].forEach((c, i) => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 10), plainMat(c, 0.05, 0.1, { transparent: true, opacity: 0.85 }));
+      m.position.set(Math.cos(i * 1.6) * 0.22, (i % 2) * 0.2 - 0.1, Math.sin(i * 1.6) * 0.22); g.add(m);
+    });
+  } else if (kind === 'glue') {
+    const b = cyl(0.22, 0.22, 0.5, plainMat(0xf6f2e6, 0.4)); g.add(b);
+    const lb = cyl(0.225, 0.225, 0.25, toyMat('#f08a1a')); g.add(lb);
+    const cap = cyl(0.04, 0.16, 0.25, plainMat(0xf08a1a, 0.4)); cap.position.y = 0.37; g.add(cap);
+  } else if (kind === 'trap') {
+    const t = buildTrap(); t.group.scale.setScalar(0.45); t.group.rotation.x = -0.5; t.group.position.y = -0.1; g.add(t.group);
+  } else if (kind === 'repair') {
+    const m = plainMat(0xd0d0d0, 0.3, 0.8);
+    g.add(box(0.12, 0.7, 0.08, m));
+    const h = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.06, 6, 12, Math.PI * 1.5), m); h.position.y = 0.42; h.rotation.z = Math.PI * 0.75; g.add(h);
+    const cr = box(0.36, 0.1, 0.1, plainMat(0x38c75a, 0.5), 0, -0.1, 0.1); g.add(cr, box(0.1, 0.36, 0.1, plainMat(0x38c75a, 0.5), 0, -0.1, 0.1));
+  } else if (kind === 'turbo') {
+    const bat = cyl(0.2, 0.2, 0.65, toyMat('#222222', 0.4)); g.add(bat);
+    const band = cyl(0.205, 0.205, 0.25, toyMat('#2a9df4', 0.4)); band.position.y = 0.15; g.add(band);
+    const tip = cyl(0.07, 0.07, 0.1, chrome); tip.position.y = 0.37; g.add(tip);
+  }
+  return g;
+}
+export function buildPickup(kind) {
+  const info = ITEM_INFO[kind];
+  const g = new THREE.Group();
+  const bubble = new THREE.Mesh(new THREE.SphereGeometry(0.75, 20, 14), new THREE.MeshStandardMaterial({ color: info.color, emissive: info.color, emissiveIntensity: 0.25, transparent: true, opacity: 0.28, roughness: 0.1, depthWrite: false }));
+  g.add(bubble);
+  const item = buildItemModel(kind); item.scale.setScalar(1.3); g.add(item);
+  const label = textSprite(info.name, info.color); label.position.y = 1.25; g.add(label);
+  g.userData.item = item;
   return g;
 }
 

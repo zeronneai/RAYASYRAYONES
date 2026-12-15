@@ -1,10 +1,10 @@
 // Sonido sintetizado con WebAudio (sin archivos)
-let ctx = null, master, noiseBuf, eng, engGain, engFilter, vac, vacGain;
+let vol = 0.45, ctx = null, master, noiseBuf, eng, engGain, engFilter, vac, vacGain;
 
 export function initAudio() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
   try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
-  master = ctx.createGain(); master.gain.value = 0.45; master.connect(ctx.destination);
+  master = ctx.createGain(); master.gain.value = vol; master.connect(ctx.destination);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 1.5, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -32,7 +32,7 @@ export function setVacuum(level) {
   if (!ctx) return;
   vacGain.gain.setTargetAtTime(Math.max(0, Math.min(0.5, level)), ctx.currentTime, 0.1);
 }
-export function setMaster(v) { if (master) master.gain.value = v; }
+export function setMaster(v) { vol = v; if (master) master.gain.value = v; }
 
 function noise(dur, freq, type = 'lowpass', vol = 0.4, q = 1) {
   const s = ctx.createBufferSource(); s.buffer = noiseBuf;
@@ -64,7 +64,7 @@ export function sfx(type) {
     case 'land': noise(0.2, 300, 'lowpass', 0.6); tone(70, 35, 0.2, 'sine', 0.4); break;
     case 'snap': noise(0.12, 3000, 'highpass', 0.6); tone(900, 200, 0.08, 'square', 0.2); break;
     case 'band': tone(500, 1400, 0.12, 'triangle', 0.12); break;
-    case 'laser': tone(1800, 1700, 0.25, 'sine', 0.05); break;
+    case 'laser': tone(1500, 2200, 0.12, 'sine', 0.05); break;
     case 'pickup': [523, 659, 784, 1046].forEach((f, i) => tone(f, f, 0.12, 'square', 0.08, i * 0.06)); break;
     case 'gate': [784, 1175].forEach((f, i) => tone(f, f, 0.16, 'triangle', 0.15, i * 0.08)); break;
     case 'count': tone(440, 440, 0.2, 'square', 0.15); break;

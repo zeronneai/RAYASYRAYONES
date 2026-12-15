@@ -1,4 +1,10 @@
 const $ = (id) => document.getElementById(id);
+const ICONS = {
+  rocket: '<svg viewBox="0 0 40 40"><path d="M8 32 L14 26 M26 6 C32 4 36 8 34 14 L20 28 L12 20 Z" stroke="#ffb02a" stroke-width="3" fill="#c0261f"/><circle cx="25" cy="15" r="3" fill="#fff"/><path d="M12 28 L6 34 M10 24 L4 26 M16 30 L14 36" stroke="#ff8a1a" stroke-width="2.5"/></svg>',
+  marbles: '<svg viewBox="0 0 40 40"><circle cx="13" cy="25" r="7" fill="#4fb0ff"/><circle cx="27" cy="26" r="7" fill="#ff5a7a"/><circle cx="20" cy="13" r="7" fill="#6bff8a"/><circle cx="11" cy="22" r="2" fill="#fff"/><circle cx="25" cy="23" r="2" fill="#fff"/><circle cx="18" cy="10" r="2" fill="#fff"/></svg>',
+  glue: '<svg viewBox="0 0 40 40"><rect x="12" y="14" width="16" height="22" rx="3" fill="#f6f2e6"/><rect x="12" y="20" width="16" height="8" fill="#f08a1a"/><path d="M16 14 L20 4 L24 14 Z" fill="#f08a1a"/></svg>',
+  trap: '<svg viewBox="0 0 40 40"><rect x="6" y="14" width="28" height="18" rx="2" fill="#c89a5e"/><rect x="10" y="10" width="20" height="14" fill="none" stroke="#ddd" stroke-width="3"/><rect x="17" y="22" width="7" height="6" fill="#f2c230"/></svg>',
+};
 
 export class HUD {
   constructor() {
@@ -9,13 +15,34 @@ export class HUD {
   }
   show(on) { this.el.classList.toggle('hidden', !on); }
   mode(m) { this.el.dataset.mode = m; document.body.dataset.mode = m; }
-  setPos(p, n) { $('pos').textContent = p + 'º'; $('posn').textContent = '/' + n; }
+  setPos(p, n) {
+    if (p !== this._pos) {
+      const e = $('hud-pos'); e.classList.remove('up', 'down'); void e.offsetWidth;
+      if (this._pos) e.classList.add(p < this._pos ? 'up' : 'down');
+      this._pos = p;
+    }
+    $('pos').textContent = p + 'º'; $('posn').textContent = '/' + n;
+  }
+  hitmark(big) { const e = $('hitmark'); e.className = big ? 'big' : ''; e.style.animation = 'none'; void e.offsetWidth; e.style.animation = ''; }
+  combo(n) { const e = $('combo'); e.textContent = 'x' + n; e.style.animation = 'none'; void e.offsetWidth; e.style.animation = ''; }
+  speedLines(f) { $('speedlines').style.opacity = f; }
+  warn(t) { const e = $('warn'); if (e.textContent !== t) e.textContent = t; e.style.display = t ? '' : 'none'; }
+  wrongWay(on) { $('wrongway').style.display = on ? '' : 'none'; }
   setPosVisible(on) { $('hud-pos').style.display = on ? '' : 'none'; }
   setLap(t) { $('lap').textContent = t; }
   setTimer(t, warn = false) { const e = $('timer'); e.textContent = t; e.classList.toggle('warn', warn); e.style.display = t ? '' : 'none'; }
   setObjective(t) { $('objective').textContent = t; }
-  setHp(f) { $('hpbar').style.width = Math.max(0, f * 100) + '%'; $('hpbar').classList.toggle('low', f < 0.3); }
-  setRockets(n) { $('rockets').textContent = n; $('hud-weapon').classList.toggle('ready', n > 0); }
+  setHp(f) { $('hpbar').style.width = Math.max(0, f * 100) + '%'; $('hpbar').classList.toggle('low', f < 0.3); $('lowhp').style.opacity = f < 0.3 ? 0.5 + (0.3 - f) * 1.6 : 0; }
+  setItem(it, info) {
+    const key = it ? it.kind + it.n : '';
+    if (key === this._item) return; this._item = key;
+    const w = $('hud-weapon');
+    w.classList.toggle('ready', !!it);
+    $('rockets').textContent = it ? it.n : '';
+    w.querySelector('.lbl').textContent = it ? info[it.kind].name : 'VACÍO';
+    w.querySelector('.ico').innerHTML = it ? ICONS[it.kind] : '';
+    w.style.setProperty('--c', it ? '#' + info[it.kind].color.toString(16).padStart(6, '0') : '#777');
+  }
   setScore(s) { $('score').textContent = s.toLocaleString('es-MX'); }
   setFps(ammo, mag, left, reloading) {
     $('ammo').textContent = reloading ? 'RECARGANDO…' : `${ammo} / ${mag}`;

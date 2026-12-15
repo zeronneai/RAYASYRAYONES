@@ -4,20 +4,27 @@ import { setupInput, input } from './input.js';
 import { initAudio, setEngine, setVacuum } from './audio.js';
 import { VEHICLES, statBars } from './vehicle.js';
 import { MISSIONS, COMING } from './missions.js';
+import { settings, saveSettings, OPTIONS, DEFAULTS } from './settings.js';
+import { setMaster } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'rayones-save-v1';
-const save = Object.assign({ unlocked: 1, stars: {}, best: {}, veh: 'jeep' }, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'));
-const persist = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+let stored = {}; try { stored = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'); } catch {}
+const save = Object.assign({ unlocked: 1, stars: {}, best: {}, veh: 'jeep', cars: ['jeep'] }, stored);
+// Carritos que se ganan: cada misión ganada desbloquea uno
+const UNLOCK = { gp: 'windup', asalto: 'tank', aspi: 'hotrod' };
+const UNLOCK_BY = { windup: 'Gran Premio de la Cocina', tank: 'Asalto a la Alacena', hotrod: '¡La Aspiradora!' };
+for (const [m, c] of Object.entries(UNLOCK)) if (save.stars[m] && !save.cars.includes(c)) save.cars.push(c);
+const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} };
 
 const canvas = $('c');
 setupInput(canvas);
 const hud = new HUD();
 const vehIds = Object.keys(VEHICLES);
-let vehIdx = Math.max(0, vehIds.indexOf(save.veh));
+let vehIdx = Math.max(0, vehIds.indexOf(save.cars.includes(save.veh) ? save.veh : 'jeep'));
 let current = null;
 
-const screens = ['menu', 'garage', 'missions', 'results', 'pause', 'brief'];
+const screens = ['menu', 'garage', 'missions', 'results', 'pause', 'brief', 'settings'];
 function show(name) {
   screens.forEach(s => $(s).classList.toggle('hidden', s !== name));
   if (['menu', 'garage', 'missions'].includes(name)) { game.state = name; hud.show(false); hud.mode('menu'); }
@@ -33,6 +40,9 @@ const ui = {
     if (r.stars > prev) save.stars[r.mission.id] = r.stars;
     save.best[r.mission.id] = Math.max(save.best[r.mission.id] || 0, r.score);
     if (r.win && save.unlocked < r.mission.num + 1) save.unlocked = Math.min(MISSIONS.length, r.mission.num + 1);
+    let newCar = null;
+    const uc = UNLOCK[r.mission.id];
+    if (r.win && uc && !save.cars.includes(uc)) { save.cars.push(uc); newCar = VEHICLES[uc].tag; }
     persist();
     hud.show(false);
     $('r-title').textContent = r.title;
@@ -42,6 +52,7 @@ const ui = {
     lines.push(`Puntos: <b>${r.score.toLocaleString('es-MX')}</b>  (récord ${save.best[r.mission.id].toLocaleString('es-MX')})`);
     lines.push(`Derribos: <b>${r.derribos}</b>  ·  Tiempo: <b>${game.fmtTime(r.time)}</b>`);
     if (!r.win) lines.push(r.mission.type === 'race' ? 'Necesitas llegar en el top 3 para avanzar.' : '¡Inténtalo otra vez!');
+    if (newCar) lines.push(`<span style="color:#ffb02a;font-size:22px">¡NUEVO CARRITO DESBLOQUEADO: ${newCar}!</span>`);
     $('r-stats').innerHTML = lines.join('<br>');
     const next = MISSIONS.find(m => m.num === r.mission.num + 1);
     $('r-next').style.display = r.win && next ? '' : 'none';
@@ -68,13 +79,18 @@ function renderGarage() {
   $('g-stats').innerHTML = `<h3>${d.tag}</h3><div class="sub">${d.weapon}</div>` +
     Object.entries(bars).map(([k, v]) => `<div class="st"><span>${k}</span><span class="pips">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${i < v ? 'on' : ''}"></i>`).join('')}</span></div>`).join('') +
     `<div class="desc">${d.desc}</div>`;
-  $('g-names').innerHTML = vehIds.map((v, i) => `<div data-i="${i}" class="${i === vehIdx ? 'sel' : ''}">${VEHICLES[v].tag}</div>`).join('');
+  const locked = !save.cars.includes(id);
+  $('g-lock').classList.toggle('hidden', !locked);
+  if (locked) $('g-lock').innerHTML = `<b>🔒 BLOQUEADO</b>Gana la misión "${UNLOCK_BY[id]}"`;
+  $('g-go').disabled = locked;
+  game.dimShowcase(locked);
+  $('g-names').innerHTML = vehIds.map((v, i) => `<div data-i="${i}" class="${i === vehIdx ? 'sel' : ''} ${save.cars.includes(v) ? '' : 'lk'}">${save.cars.includes(v) ? '' : '🔒 '}${VEHICLES[v].tag}</div>`).join('');
   $('g-names').querySelectorAll('div').forEach(el => el.onclick = () => { vehIdx = +el.dataset.i; renderGarage(); });
 }
 $('g-prev').onclick = () => { vehIdx = (vehIdx + vehIds.length - 1) % vehIds.length; renderGarage(); };
 $('g-next').onclick = () => { vehIdx = (vehIdx + 1) % vehIds.length; renderGarage(); };
 $('g-back').onclick = () => { game.hideShowcase(); show('menu'); };
-$('g-go').onclick = () => { save.veh = vehIds[vehIdx]; persist(); openMissions(); };
+$('g-go').onclick = () => { if (!save.cars.includes(vehIds[vehIdx])) return; save.veh = vehIds[vehIdx]; persist(); openMissions(); };
 
 function openMissions() {
   show('missions');
@@ -99,8 +115,8 @@ function briefMission(id) {
   $('b-desc').textContent = m.desc;
   $('b-tips').innerHTML = m.tips.map(t => `<li>${t}</li>`).join('');
   $('b-ctrl').innerHTML = input.touch
-    ? '<b>Celular:</b> ◀ ▶ para girar · ACEL / FRENO · FUEGO apunta solo · TURBO · 🚀 cohete' + (m.type === 'assault' ? '<br><b>A pie:</b> joystick izquierdo para moverte, arrastra a la derecha para apuntar, FUEGO y RECARGAR' : '')
-    : '<b>Compu:</b> W A S D o flechas · ESPACIO dispara (apunta solo) · SHIFT turbo · E cohete · R reaparecer · ESC pausa' + (m.type === 'assault' ? '<br><b>A pie:</b> W A S D moverte · mouse apuntar (clic para fijar el mouse) · clic disparar · R recargar · SHIFT correr' : '');
+    ? '<b>Celular:</b> círculo izquierdo para dirigir (desliza). Círculo derecho: mantén apretado para acelerar, sube el dedo para TURBO, bájalo para reversa. El artillero dispara solo (se cambia en Configuración) · USAR suelta tu objeto (cohete, canicas, pegamento o ratonera)' + (m.type === 'assault' ? '<br><b>A pie:</b> joystick izquierdo para moverte, arrastra a la derecha para apuntar, FUEGO y RECARGAR' : '')
+    : '<b>Compu:</b> W A S D o flechas · ESPACIO dispara (apunta solo) · SHIFT turbo · E usa tu objeto (cohete, canicas, pegamento, ratonera) · R reaparecer · ESC pausa' + (m.type === 'assault' ? '<br><b>A pie:</b> W A S D moverte · mouse apuntar (clic para fijar el mouse) · clic disparar · R recargar · SHIFT correr' : '');
   show('brief');
 }
 $('b-back').onclick = openMissions;
@@ -117,6 +133,23 @@ $('r-menu').onclick = () => { game.clear(); openMissions(); };
 $('p-resume').onclick = () => ui.togglePause();
 $('p-restart').onclick = () => { $('pause').classList.add('hidden'); startMission(current); };
 $('p-quit').onclick = () => { $('pause').classList.add('hidden'); game.clear(); openMissions(); };
+
+// ---------- Configuración ----------
+let setBack = 'menu';
+function renderSettings() {
+  $('s-list').innerHTML = OPTIONS.map(o => `<div class="srow"><div><div class="l">${o.label}</div><div class="h">${o.help}</div></div>` +
+    (o.vals ? `<div class="seg">${o.vals.map((v, i) => `<button data-k="${o.k}" data-v="${i}" class="${settings[o.k] === i ? 'on' : ''}">${v}</button>`).join('')}</div>`
+      : `<input type="range" min="${o.range[0]}" max="${o.range[1]}" value="${settings[o.k]}" data-k="${o.k}">`) + '</div>').join('');
+  $('s-list').querySelectorAll('button').forEach(b => b.onclick = () => { settings[b.dataset.k] = +b.dataset.v; applySettings(); renderSettings(); });
+  $('s-list').querySelectorAll('input').forEach(i => i.oninput = () => { settings[i.dataset.k] = +i.value; applySettings(); });
+}
+function applySettings() { saveSettings(); setMaster(settings.vol * 0.065); game.applySettings(); }
+function openSettings(from) { setBack = from; renderSettings(); if (from === 'pause') $('pause').classList.add('hidden'); $('settings').classList.remove('hidden'); if (from === 'menu') $('menu').classList.add('hidden'); }
+$('btn-set').onclick = () => openSettings('menu');
+$('p-set').onclick = () => openSettings('pause');
+$('s-ok').onclick = () => { $('settings').classList.add('hidden'); $(setBack).classList.remove('hidden'); };
+$('s-reset').onclick = () => { Object.assign(settings, DEFAULTS); applySettings(); renderSettings(); };
+applySettings();
 
 // Detectar táctil para mostrar botones
 const markTouch = () => { input.touch = true; document.body.classList.add('touch'); };

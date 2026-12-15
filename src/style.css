@@ -134,6 +134,7 @@ h1.sec { font-size: 48px; font-style: italic; color: #f6f3ea; text-shadow: 4px 4
   #minimap { width: 120px; height: 120px; left: 8px; bottom: auto; top: 50%; transform: translateY(-50%); }
   #speedo { width: 120px; height: 120px; right: 6px; bottom: auto; top: 50%; transform: translateY(-50%); }
   body.touch[data-mode=fps] #speedo { display: none; }
+  body.touch #minimap { top: 92px; transform: none; width: 96px; height: 96px; }
   #touch .tl { left: 16px; bottom: 14px; } #touch .tl button { width: 76px; height: 76px; }
   #touch .tr { right: 14px; bottom: 10px; gap: 8px; }
   #touch .tr .sm { width: 54px; height: 54px; font-size: 11px; } #touch .tr .fire, #touch .tr .gas { width: 70px; height: 70px; }
@@ -168,3 +169,74 @@ h1.sec { font-size: 48px; font-style: italic; color: #f6f3ea; text-shadow: 4px 4
 #intro-title .t { font-size: 54px; font-weight: 700; font-style: italic; color: #f6f3ea; -webkit-text-stroke: 2px #1a1a1a; text-shadow: 5px 5px 0 #c0261f; animation: pop 2.6s forwards; }
 #intro-title .s { font-size: 20px; color: #ffcf5a; letter-spacing: 3px; animation: pop 2.6s forwards; }
 @media (max-width: 900px), (max-height: 520px) { .brief h1 { font-size: 26px; } .brief p, .brief ul { font-size: 12px; } .brief ul { margin-bottom: 6px; } #b-ctrl { font-size: 11px; margin-bottom: 8px; } #intro-title .t { font-size: 32px; } }
+
+/* ---------- v0.2: sensación de juego ---------- */
+#lowhp { position: fixed; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 140px 40px rgba(200,0,0,.7); transition: opacity .3s; }
+#speedlines { position: fixed; inset: -10%; pointer-events: none; opacity: 0; transition: opacity .25s;
+  background: repeating-conic-gradient(from 0deg at 50% 52%, rgba(255,255,255,.0) 0deg 3deg, rgba(255,255,255,.22) 3deg 3.6deg);
+  -webkit-mask: radial-gradient(ellipse at 50% 52%, transparent 30%, #000 75%); mask: radial-gradient(ellipse at 50% 52%, transparent 30%, #000 75%);
+  animation: spin 1.2s linear infinite; }
+@keyframes spin { from { transform: rotate(0deg) scale(1.05); } to { transform: rotate(6deg) scale(1.05); } }
+#hud-pos { background: linear-gradient(90deg, rgba(10,10,14,.7), rgba(10,10,14,0)); padding: 4px 30px 4px 12px; left: 10px; transform-origin: left center; }
+#hud-pos.up { animation: posup .6s; } #hud-pos.down { animation: posdown .6s; }
+@keyframes posup { 0% { transform: scale(1.5); color: #6bff8a; } 100% { transform: scale(1); } }
+@keyframes posdown { 0% { transform: scale(1.3); color: #ff5a4a; } 100% { transform: scale(1); } }
+#lap { display: inline-block; background: rgba(10,10,14,.6); padding: 1px 10px; border-left: 4px solid #ffb02a; transform: skewX(-10deg); }
+#hitmark { position: absolute; left: 50%; top: 46%; width: 34px; height: 34px; margin: -17px 0 0 -17px; opacity: 0; animation: hit .25s; pointer-events: none;
+  background: linear-gradient(45deg, transparent 45%, #fff 45% 55%, transparent 55%), linear-gradient(-45deg, transparent 45%, #fff 45% 55%, transparent 55%);
+  -webkit-mask: radial-gradient(circle, transparent 30%, #000 31%); mask: radial-gradient(circle, transparent 30%, #000 31%); }
+body[data-mode=fps] #hitmark { top: 50%; }
+#hitmark.big { filter: drop-shadow(0 0 4px #ff3a2a) hue-rotate(0deg); background: linear-gradient(45deg, transparent 45%, #ff4a3a 45% 55%, transparent 55%), linear-gradient(-45deg, transparent 45%, #ff4a3a 45% 55%, transparent 55%); }
+@keyframes hit { 0% { opacity: 1; transform: scale(1.4); } 100% { opacity: 0; transform: scale(1); } }
+#combo { position: absolute; top: 26%; left: 50%; transform: translateX(-50%); font-size: 70px; font-weight: 700; font-style: italic; color: #ffb02a; -webkit-text-stroke: 2px #4a1a00; opacity: 0; animation: combo 1.2s; }
+@keyframes combo { 0% { opacity: 1; transform: translateX(-50%) scale(2.2) rotate(-8deg); } 20% { transform: translateX(-50%) scale(1) rotate(-4deg); } 80% { opacity: 1; } 100% { opacity: 0; } }
+#warn { position: absolute; top: 108px; left: 50%; transform: translateX(-50%); color: #ff3a2a; font-size: 22px; font-weight: 700; letter-spacing: 3px; background: rgba(40,0,0,.5); padding: 2px 16px; border: 2px solid #ff3a2a; border-radius: 4px; animation: pulse .2s infinite alternate; }
+#wrongway { position: absolute; top: 40%; left: 0; right: 0; text-align: center; font-size: 46px; font-weight: 700; color: #ff3a2a; -webkit-text-stroke: 2px #300; animation: pulse .3s infinite alternate; }
+.setp { width: 92%; max-width: 620px; max-height: 92vh; overflow-y: auto; }
+.setp h1 { font-size: 34px; font-style: italic; margin-bottom: 8px; text-shadow: 3px 3px 0 #c0261f; text-align: center; }
+.srow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.1); }
+.srow .l { font-size: 17px; } .srow .h { font-size: 12px; color: #bbb; }
+.seg { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.seg button { min-width: 0 !important; font-size: 14px !important; padding: 6px 12px !important; border-radius: 6px !important; }
+.seg button.on { background: #e8e2d4 !important; color: #1a1a1a !important; }
+.srow input[type=range] { width: 170px; accent-color: #ffb02a; }
+#g-lock { position: absolute; left: 50%; top: 52%; transform: translate(-50%, -50%); background: rgba(10,8,6,.85); border: 2px solid #ffb02a; border-radius: 10px; padding: 10px 22px; text-align: center; font-size: 20px; color: #ffcf5a; }
+#g-lock b { display: block; font-size: 30px; color: #fff; }
+#g-names div.lk { opacity: .5; }
+.screen button:disabled { opacity: .35; cursor: default; }
+@media (max-width: 900px), (max-height: 520px) {
+  #combo { font-size: 44px; } #warn { top: 74px; font-size: 14px; } #wrongway { font-size: 28px; }
+  .srow .l { font-size: 14px; } .srow .h { font-size: 10px; } .seg button { font-size: 11px !important; padding: 4px 8px !important; } .srow { padding: 4px 0; }
+  .setp h1 { font-size: 22px; }
+}
+
+/* Círculos táctiles */
+.pad { pointer-events: auto; position: absolute; bottom: 18px; width: 150px; height: 150px; border-radius: 50%; border: 3px solid rgba(255,255,255,.45); background: rgba(10,12,16,.35); overflow: hidden; }
+.pad .knob { position: absolute; left: 50%; top: 50%; width: 62px; height: 62px; margin: -31px 0 0 -31px; border-radius: 50%; background: rgba(255,255,255,.55); box-shadow: 0 2px 10px rgba(0,0,0,.5); pointer-events: none; }
+#steerpad { left: 22px; }
+#steerpad .ring { position: absolute; left: 10%; right: 10%; top: 46%; height: 8%; background: rgba(255,255,255,.18); border-radius: 4px; }
+#steerpad .pl { position: absolute; bottom: 10px; left: 0; right: 0; text-align: center; font-size: 11px; color: rgba(255,255,255,.6); }
+#gaspad { right: 22px; }
+#gaspad .zone { position: absolute; left: 0; right: 0; text-align: center; font-size: 12px; font-weight: 700; color: rgba(255,255,255,.75); display: flex; align-items: center; justify-content: center; pointer-events: none; }
+#gaspad .turbo { top: 0; height: 28%; background: rgba(255,140,20,.35); }
+#gaspad .gas { top: 28%; height: 40%; background: rgba(40,170,70,.25); align-items: flex-start; padding-top: 4px; }
+#gaspad .rev { bottom: 0; height: 32%; background: rgba(200,50,40,.3); }
+#gaspad[data-z=turbo] .turbo { background: rgba(255,160,30,.8); }
+#gaspad[data-z=gas] .gas { background: rgba(40,190,80,.6); }
+#gaspad[data-z=rev] .rev { background: rgba(220,60,40,.7); }
+#touch .tr2 { position: absolute; right: 190px; bottom: 24px; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+#touch .tr2 .sm { width: 58px; height: 58px; font-size: 20px; }
+#touch .tr2 .fire { width: 86px; height: 86px; background: rgba(200,40,30,.5); }
+@media (max-width: 900px), (max-height: 520px) {
+  .pad { width: 128px; height: 128px; bottom: 12px; } .pad .knob { width: 52px; height: 52px; margin: -26px 0 0 -26px; }
+  #steerpad { left: 14px; } #gaspad { right: 14px; }
+  #touch .tr2 { right: 152px; bottom: 14px; } #touch .tr2 .fire { width: 72px; height: 72px; } #touch .tr2 .sm { width: 48px; height: 48px; }
+}
+
+#hud-weapon { --c: #777; }
+#hud-weapon.ready { border-color: var(--c); box-shadow: 0 0 16px var(--c); }
+#hud-weapon .ico { width: 44px; height: 44px; } #hud-weapon .ico svg { width: 100%; height: 100%; }
+#hud-weapon .lbl { color: var(--c); font-weight: 700; }
+#hud-weapon .key { position: absolute; left: 5px; top: 3px; font-size: 11px; color: #aaa; }
+body.touch #hud-weapon .key { display: none; }
+@media (max-width: 900px), (max-height: 520px) { #hud-weapon .ico { width: 30px; height: 30px; } }
