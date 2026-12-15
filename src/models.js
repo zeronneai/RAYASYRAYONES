@@ -4,7 +4,7 @@ import { scratchedTex, woodTex, toTex } from './textures.js';
 const matCache = new Map();
 export function toyMat(hex, rough = 0.55, metal = 0.1) {
   const k = hex + rough + metal;
-  if (!matCache.has(k)) matCache.set(k, new THREE.MeshStandardMaterial({ color: 0xffffff, map: scratchedTex(hex), roughness: rough, metalness: metal }));
+  if (!matCache.has(k)) matCache.set(k, new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: scratchedTex(hex), roughness: rough, metalness: metal, clearcoat: 0.55, clearcoatRoughness: 0.25 }));
   return matCache.get(k);
 }
 export const plainMat = (hex, rough = 0.6, metal = 0, extra = {}) => new THREE.MeshStandardMaterial({ color: hex, roughness: rough, metalness: metal, ...extra });

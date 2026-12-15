@@ -9,6 +9,8 @@ import { input, pollInput } from './input.js';
 import { sfx, setEngine, setVacuum, initAudio } from './audio.js';
 import { FPS } from './fps.js';
 import { MISSIONS } from './missions.js';
+import { Post } from './post.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { settings, diff, SPEED, ASSIST, CAM } from './settings.js';
 
 const V = THREE.Vector3;
@@ -34,7 +36,10 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(68, 1, 0.08, 700);
     scene.add(this.camera);
     // Luz: ventana cálida + ambiente de cocina
-    scene.add(new THREE.HemisphereLight(0xfff3dc, 0x6b5a45, 1.4));
+    scene.add(new THREE.HemisphereLight(0xfff3dc, 0x6b5a45, 0.95));
+    // reflejos suaves (ambiente de cuarto) para pintura, cromo y plástico
+    const pm = new THREE.PMREMGenerator(r);
+    scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.35;
     const sun = this.sun = new THREE.DirectionalLight(0xffe2b0, 2.6);
     sun.castShadow = true; sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
     const sc = sun.shadow.camera; sc.left = -45; sc.right = 45; sc.top = 45; sc.bottom = -45; sc.near = 1; sc.far = 400;
@@ -52,6 +57,7 @@ export class Game {
     this.state = 'menu';
     this.t = 0; this.shake = 0; this.camHeading = 0; this.camPos = new V(0, 40, -90);
     this.showcase = null;
+    this.post = new Post(r, scene, this.camera);
     this.resize();
     addEventListener('resize', () => this.resize());
     this.bulletGeo = new THREE.BoxGeometry(0.09, 0.09, 1.1);
@@ -68,6 +74,7 @@ export class Game {
   applySettings() {
     const hi = settings.quality === 1;
     this.sun.castShadow = hi;
+    this.post.enabled = hi;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, hi ? (this.mobile ? 1.5 : 2) : 1));
     this.resize();
     const v = this.player;
@@ -85,6 +92,7 @@ export class Game {
   resize() {
     const w = innerWidth, h = innerHeight;
     this.renderer.setSize(w, h, false);
+    if (this.post) this.post.setSize(w, h);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
   }
 
@@ -619,7 +627,7 @@ export class Game {
     const focus = this.fpsOn ? this.fpsCtl.pos : (this.player && this.dyn ? this.player.pos : (this.showcase ? this.showcase.position : new V()));
     this.sun.position.set(focus.x + 90, 110, focus.z - 30);
     this.sun.target.position.set(focus.x, 0, focus.z);
-    if (!this.noRender) this.renderer.render(this.scene, this.camera);
+    if (!this.noRender) { this.post.setTilt(this.fpsOn ? 0.35 : 1); this.post.render(this.t); }
   }
 
   updateMenuCamera(dt) {

@@ -29,4 +29,3 @@ Salirte del carril castiga: alfombras que frenan, topes que te botan, charcos qu
 npm install
 npm run dev
 ```
-Three.js + Vite. Todo es procedural (modelos, texturas y sonido se generan en código). Se publica solo con GitHub Pages en cada push.
