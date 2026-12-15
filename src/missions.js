@@ -38,3 +38,9 @@ export const COMING = [
   { name: 'Guerra en el Baño', desc: 'Piso mojado, patito gigante y torretas en la tina.' },
   { name: 'El Gato', desc: 'Jefe final: te caza con zarpazos por toda la sala.' },
 ];
+
+// Carrera en línea con amigos (mismas trampas que el Gran Premio)
+export function onlineMission(order) {
+  const gp = MISSIONS[0];
+  return { ...gp, id: 'online', num: 1, online: true, order, rivals: 0, name: 'Carrera en línea', objective: 'GANA LA CARRERA', laps: 3 };
+}

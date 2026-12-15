@@ -215,7 +215,7 @@ export const ITEM_INFO = {
   turbo: { name: 'TURBO', color: 0x2a9df4, hint: 'Llena la barra de turbo' },
   shield: { name: 'CELOFÁN', color: 0xff6ad5, hint: '7 s invencible: nada te daña y a quien toques sale volando' },
 };
-function textSprite(text, color) {
+export function textSprite(text, color) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64;
   const g = c.getContext('2d');
   g.font = 'bold italic 40px Oswald, Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';

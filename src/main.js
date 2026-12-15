@@ -3,7 +3,8 @@ import { HUD } from './hud.js';
 import { setupInput, input } from './input.js';
 import { initAudio, setEngine, setVacuum } from './audio.js';
 import { VEHICLES, statBars } from './vehicle.js';
-import { MISSIONS, COMING } from './missions.js';
+import { MISSIONS, COMING, onlineMission } from './missions.js';
+import { Net } from './net.js';
 import { settings, saveSettings, OPTIONS, DEFAULTS } from './settings.js';
 import { setMaster } from './audio.js';
 
@@ -24,7 +25,7 @@ const vehIds = Object.keys(VEHICLES);
 let vehIdx = Math.max(0, vehIds.indexOf(save.cars.includes(save.veh) ? save.veh : 'jeep'));
 let current = null;
 
-const screens = ['menu', 'garage', 'missions', 'results', 'pause', 'brief', 'settings'];
+const screens = ['menu', 'garage', 'missions', 'results', 'pause', 'brief', 'settings', 'online'];
 function show(name) {
   screens.forEach(s => $(s).classList.toggle('hidden', s !== name));
   if (['menu', 'garage', 'missions'].includes(name)) { game.state = name; hud.show(false); hud.mode('menu'); }
@@ -36,6 +37,7 @@ const ui = {
     else { game._prevState = game.state; game.state = 'paused'; $('pause').classList.remove('hidden'); setEngine(0, false); setVacuum(0); if (document.pointerLockElement) document.exitPointerLock(); }
   },
   showResults(r) {
+    if (r.mission.online) { showOnlineResults(r); return; }
     const prev = save.stars[r.mission.id] || 0;
     if (r.stars > prev) save.stars[r.mission.id] = r.stars;
     save.best[r.mission.id] = Math.max(save.best[r.mission.id] || 0, r.score);
@@ -45,6 +47,7 @@ const ui = {
     if (r.win && uc && !save.cars.includes(uc)) { save.cars.push(uc); newCar = VEHICLES[uc].tag; }
     persist();
     hud.show(false);
+    $('r-retry').textContent = 'REINTENTAR'; $('r-menu').textContent = 'MISIONES';
     $('r-title').textContent = r.title;
     $('r-stars').innerHTML = '★'.repeat(r.stars) + '<span>' + '★'.repeat(3 - r.stars) + '</span>';
     const lines = [];
@@ -127,12 +130,76 @@ function startMission(id) {
   screens.forEach(s => $(s).classList.add('hidden'));
   game.start(id, vehIds[vehIdx]);
 }
-$('r-retry').onclick = () => startMission(current);
+$('r-retry').onclick = () => { if (net.code) { game.clear(); openOnline(); return; } startMission(current); };
 $('r-next').onclick = () => { const m = MISSIONS.find(x => x.id === current); const n = MISSIONS.find(x => x.num === m.num + 1); if (n) briefMission(n.id); };
-$('r-menu').onclick = () => { game.clear(); openMissions(); };
+$('r-menu').onclick = () => { game.clear(); if (net.code) { net.leave(); show('menu'); return; } openMissions(); };
 $('p-resume').onclick = () => ui.togglePause();
 $('p-restart').onclick = () => { $('pause').classList.add('hidden'); startMission(current); };
-$('p-quit').onclick = () => { $('pause').classList.add('hidden'); game.clear(); openMissions(); };
+$('p-quit').onclick = () => { $('pause').classList.add('hidden'); game.clear(); if (net.code) { openOnline(); return; } openMissions(); };
+
+// ---------- En línea ----------
+const net = new Net();
+game.net = net;
+function openOnline() {
+  show('online');
+  $('o-name').value = save.name || '';
+  $('o-car').textContent = VEHICLES[save.veh].tag;
+  $('o-msg').textContent = '';
+  const inRoom = !!net.code;
+  $('o-start').classList.toggle('hidden', inRoom);
+  $('o-lobby').classList.toggle('hidden', !inRoom);
+  if (inRoom) renderLobby(net.players);
+}
+function renderLobby(players) {
+  $('o-codeshow').textContent = net.code || '';
+  $('o-players').innerHTML = players.map((p, i) => `<div>${i === 0 ? '👑 ' : ''}${esc(p.name)}<span>${esc((VEHICLES[p.car] || VEHICLES.jeep).tag)}</span></div>`).join('');
+  $('o-go').style.display = net.host ? '' : 'none';
+  $('o-go').disabled = players.length < 2;
+  $('o-wait').textContent = net.host ? (players.length < 2 ? 'Esperando a que alguien entre con el código…' : '') : 'Esperando a que el anfitrión arranque la carrera…';
+}
+const esc = (t) => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const myName = () => { const n = ($('o-name').value || 'Jugador').trim().slice(0, 14).toUpperCase(); save.name = n; persist(); return n; };
+$('btn-online').onclick = () => { initAudio(); openOnline(); };
+$('o-create').onclick = async () => {
+  $('o-msg').textContent = 'Creando sala…';
+  try { await net.create(myName(), save.veh); openOnline(); }
+  catch (e) { $('o-msg').textContent = onlineError(e); net.leave(); }
+};
+$('o-join').onclick = async () => {
+  const code = $('o-code').value.trim();
+  if (code.length < 4) { $('o-msg').textContent = 'Escribe el código de 4 letras.'; return; }
+  $('o-msg').textContent = 'Conectando…';
+  try { await net.join(code, myName(), save.veh); openOnline(); }
+  catch (e) { $('o-msg').textContent = onlineError(e); net.leave(); }
+};
+function onlineError(e) {
+  const m = String(e && (e.message || e.type) || e);
+  if (/server|network|socket|websocket/i.test(m) || location.hostname.endsWith('claude.ai') || location.hostname.includes('claudeusercontent')) return 'No se pudo conectar. El modo en línea funciona en tu link de Vercel, no dentro de Claude.';
+  return m;
+}
+$('o-go').onclick = () => {
+  if (!net.host || net.players.length < 2) return;
+  const order = net.players.map(p => p.id);
+  net.send({ t: 'start', order });
+  game.start(onlineMission(order), save.veh);
+};
+$('o-back').onclick = () => { net.leave(); show('menu'); };
+net.on('lobby', (players) => { if (!$('online').classList.contains('hidden')) renderLobby(players); });
+net.on('start', (d) => { game.start(onlineMission(d.order), save.veh); });
+net.on('full', () => { $('o-msg').textContent = 'Esa sala ya está llena (4 jugadores).'; net.leave(); openOnline(); });
+net.on('closed', () => { game.clear(); net.leave(); show('online'); openOnline(); $('o-msg').textContent = 'Se cayó la conexión con el anfitrión.'; });
+for (const t of ['st', 'fire', 'drop', 'knock', 'fin', 'left']) net.on(t, (d) => game.netReceive({ ...d, t }));
+function showOnlineResults(r) {
+  hud.show(false);
+  $('r-title').textContent = r.title;
+  $('r-stars').innerHTML = '★'.repeat(r.stars) + '<span>' + '★'.repeat(3 - r.stars) + '</span>';
+  const order = game.finishOrder.map((v, i) => `${i + 1}º ${esc(v.isPlayer ? (save.name || 'TÚ') : v.name)}`);
+  $('r-stats').innerHTML = `Llegadas: ${order.join(' · ')}<br>Puntos: <b>${r.score.toLocaleString('es-MX')}</b> · Tiempo: <b>${game.fmtTime(r.time)}</b>`;
+  $('r-next').style.display = 'none';
+  $('r-retry').textContent = 'VOLVER A LA SALA';
+  $('r-menu').textContent = 'SALIR';
+  show('results'); game.state = 'results';
+}
 
 // ---------- Configuración ----------
 let setBack = 'menu';

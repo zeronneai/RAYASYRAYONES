@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Track } from './track.js';
 import { buildKitchen, collide } from './world.js';
 import { Vehicle, VEHICLES } from './vehicle.js';
-import { buildWindup, buildSoldier, buildBookTower, buildTurret, buildTrap, buildPickup, buildGate, buildVacuum, buildCan, plainMat, toyMat, ITEM_INFO, celofan } from './models.js';
+import { buildWindup, buildSoldier, buildBookTower, buildTurret, buildTrap, buildPickup, buildGate, buildVacuum, buildCan, plainMat, toyMat, ITEM_INFO, celofan, textSprite } from './models.js';
 import { labelTex, toTex } from './textures.js';
 import { Particles } from './fx.js';
 import { input, pollInput } from './input.js';
@@ -115,7 +115,8 @@ export class Game {
     this.clear();
     document.querySelectorAll('.screen').forEach(e => e.classList.add('hidden'));
     this.hideShowcase();
-    const M = this.mission = MISSIONS.find(m => m.id === missionId);
+    const M = this.mission = typeof missionId === 'object' ? missionId : MISSIONS.find(m => m.id === missionId);
+    this.online = !!M.online; this.netT = 0;
     this.vehId = vehId;
     const dyn = this.dyn = new THREE.Group(); this.scene.add(dyn);
     this.colliders = this.staticColliders.slice();
@@ -133,7 +134,26 @@ export class Game {
     this.combo = 0; this.lastDerribo = -9; this.lapStart = 0; this.bestLap = Infinity; this.wrongT = 0;
     const L = this.track.L;
 
-    if (M.type === 'race' || M.type === 'vacuum') {
+    if (M.online) {
+      // Carrera en línea: un lugar de salida por jugador
+      const order = M.order, me = order.indexOf(this.net.id);
+      const slot = (i) => [-(Math.floor(i / 2) * 4.5 + 6), (i % 2 ? -1.8 : 1.8)];
+      p.place(L + slot(me)[0], slot(me)[1]); p.lap = -1;
+      const cols = ['#ff5a3a', '#3a9dff', '#ffd23a', '#6bff8a'];
+      order.forEach((id, i) => {
+        if (id === this.net.id) return;
+        const info = this.net.players.find(x => x.id === id) || { name: 'Jugador', car: 'jeep' };
+        const rdef = VEHICLES[info.car] || VEHICLES.jeep;
+        const rm = rdef.build(); dyn.add(rm.group);
+        const r = new Vehicle(rdef, rm, this.track, this.world);
+        r.remote = true; r.netId = id; r.name = info.name; r.color = cols[i % 4]; r.lastHit = -99;
+        r.place(L + slot(i)[0], slot(i)[1]); r.lap = -1;
+        r.tgt = { x: r.pos.x, z: r.pos.z, y: r.y, h: r.heading };
+        const tag = textSprite(info.name.toUpperCase(), parseInt(r.color.slice(1), 16)); tag.position.y = 2.2; rm.group.add(tag);
+        this.rivals.push(r);
+      });
+      this.spawnHazards(M);
+    } else if (M.type === 'race' || M.type === 'vacuum') {
       const n = M.rivals;
       const slots = [];
       for (let i = 0; i <= n; i++) slots.push([-(Math.floor(i / 2) * 4.5 + 6), (i % 2 ? -1.8 : 1.8)]);
@@ -396,6 +416,7 @@ export class Game {
         const sp = d.spread + (n > 1 ? 0.06 : 0);
         const dd = dir.clone().add(new V((Math.random() - 0.5) * sp, (Math.random() - 0.5) * sp * 0.5, (Math.random() - 0.5) * sp)).normalize();
         this.fireBullet(muzzle, dd, d.bulletSpeed + Math.max(0, p.speed), d.dmg, 'player', d.splash ? 'shell' : 'bullet', { splash: d.splash });
+        if (this.online) this.net.send({ t: 'fire', x: muzzle.x, y: muzzle.y, z: muzzle.z, dx: dd.x, dy: dd.y, dz: dd.z, spd: d.bulletSpeed + Math.max(0, p.speed), dmg: d.dmg, kind: d.splash ? 'shell' : 'bullet', splash: d.splash || 0 });
       }
       this.fx.spawn(muzzle, 4, 0xffd27a, 4, 0.08, 0.12, 0, 0.3);
       sfx(d.splash ? 'cannon' : 'shot');
@@ -413,27 +434,12 @@ export class Game {
       const t2 = this.pickTarget(p.pos, fx, fz, 80, 0.5);
       const from = p.pos.clone().setY(p.y + 1.2);
       this.fireBullet(from, new V(fx, 0.05, fz), 50 + Math.max(0, p.speed), 80, 'player', 'rocket', { target: t2 && t2.ref, splash: 4.5, life: 3 });
+      if (this.online) this.net.send({ t: 'fire', x: from.x, y: from.y, z: from.z, dx: fx, dy: 0.05, dz: fz, spd: 50 + Math.max(0, p.speed), dmg: 80, kind: 'rocket', splash: 4.5, target: t2 && t2.ref && t2.ref.netId });
       sfx('rocket');
-    } else if (it.kind === 'marbles') {
-      const g = new THREE.Group();
-      const cols = [0x4fb0ff, 0xff5a7a, 0x6bff8a, 0xffd23a];
-      for (let i = 0; i < 12; i++) {
-        const m = new THREE.Mesh(this.marbleGeo || (this.marbleGeo = new THREE.SphereGeometry(0.2, 10, 8)), plainMat(cols[i % 4], 0.05, 0.1, { transparent: true, opacity: 0.9 }));
-        m.position.set((Math.random() - 0.5) * 3.4, 0.2, (Math.random() - 0.5) * 3.4); m.castShadow = true; g.add(m);
-      }
-      g.position.copy(behind); this.dyn.add(g);
-      this.hazards.push({ kind: 'marbles', pos: behind, r: 2.2, life: 18, arm: 0.6, mesh: g });
-      sfx('snap'); this.hud.msg('¡CANICAS AL PISO!');
-    } else if (it.kind === 'glue') {
-      const m = new THREE.Mesh(new THREE.CircleGeometry(3, 24), new THREE.MeshStandardMaterial({ color: 0xf4eebc, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.85 }));
-      m.rotation.x = -Math.PI / 2; m.position.copy(behind).setY(this.track.heightAt(p.near.s) + 0.05); m.scale.set(1, 0.8, 1); this.dyn.add(m);
-      this.hazards.push({ kind: 'glue', pos: behind, r: 3, life: 16, arm: 0.6, mesh: m });
-      sfx('land'); this.hud.msg('¡CHARCO DE PEGAMENTO!');
-    } else if (it.kind === 'trap') {
-      const t = buildTrap(); t.group.position.copy(behind).setY(this.track.heightAt(p.near.s)); t.group.rotation.y = p.heading;
-      this.dyn.add(t.group);
-      this.enemies.push({ kind: 'trap', owner: 'player', mesh: t.group, bar: t.bar, pos: new V(behind.x, 0.4, behind.z), r: 1.3, hp: 1, alive: true, armed: true, timer: 0, pts: 0, arm: 0.6 });
-      sfx('snap'); this.hud.msg('¡RATONERA PUESTA!');
+    } else if (['marbles', 'glue', 'trap'].includes(it.kind)) {
+      this.spawnDrop(it.kind, behind, p.heading, 'player');
+      if (this.online) this.net.send({ t: 'drop', kind: it.kind, x: behind.x, z: behind.z, h: p.heading });
+      this.hud.msg({ marbles: '¡CANICAS AL PISO!', glue: '¡CHARCO DE PEGAMENTO!', trap: '¡RATONERA PUESTA!' }[it.kind]);
     }
     else if (it.kind === 'shield') {
       p.shield = 7;
@@ -455,6 +461,31 @@ export class Game {
     if (p.shield <= 0) { p.mesh.remove(m); this.hud.msg('SE ACABÓ EL CELOFÁN'); }
   }
 
+  spawnDrop(kind, pos, heading, owner) {
+    const near = this.track.nearest(pos), gy = Math.abs(near.lat) <= this.track.halfW ? this.track.heightAt(near.s) : 0;
+    if (kind === 'marbles') {
+      const g = new THREE.Group();
+      const cols = [0x4fb0ff, 0xff5a7a, 0x6bff8a, 0xffd23a];
+      for (let i = 0; i < 12; i++) {
+        const m = new THREE.Mesh(this.marbleGeo || (this.marbleGeo = new THREE.SphereGeometry(0.2, 10, 8)), plainMat(cols[i % 4], 0.05, 0.1, { transparent: true, opacity: 0.9 }));
+        m.position.set((Math.random() - 0.5) * 3.4, 0.2, (Math.random() - 0.5) * 3.4); m.castShadow = true; g.add(m);
+      }
+      g.position.copy(pos).setY(gy); this.dyn.add(g);
+      this.hazards.push({ kind: 'marbles', pos, r: 2.2, life: 18, arm: 0.6, mesh: g, owner });
+      sfx('snap');
+    } else if (kind === 'glue') {
+      const m = new THREE.Mesh(new THREE.CircleGeometry(3, 24), new THREE.MeshStandardMaterial({ color: 0xf4eebc, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.85 }));
+      m.rotation.x = -Math.PI / 2; m.position.copy(pos).setY(gy + 0.05); m.scale.set(1, 0.8, 1); this.dyn.add(m);
+      this.hazards.push({ kind: 'glue', pos, r: 3, life: 16, arm: 0.6, mesh: m, owner });
+      sfx('land');
+    } else if (kind === 'trap') {
+      const t = buildTrap(); t.group.position.copy(pos).setY(gy); t.group.rotation.y = heading;
+      this.dyn.add(t.group);
+      this.enemies.push({ kind: 'trap', owner, mesh: t.group, bar: t.bar, pos: new V(pos.x, 0.4, pos.z), r: 1.3, hp: 1, alive: true, armed: true, timer: 0, pts: 0, arm: 0.6 });
+      sfx('snap');
+    }
+  }
+
   updateHazards(dt) {
     for (let i = this.hazards.length - 1; i >= 0; i--) {
       const h = this.hazards[i];
@@ -463,7 +494,7 @@ export class Game {
       if (h.life <= 0) { this.dyn.remove(h.mesh); this.hazards.splice(i, 1); continue; }
       if (h.arm > 0) continue;
       for (const v of [this.player, ...this.rivals]) {
-        if (v.alive === false || v.wrecked > 0 || v.air) continue;
+        if (v.alive === false || v.wrecked > 0 || v.air || v.remote) continue;
         if (Math.hypot(v.pos.x - h.pos.x, v.pos.z - h.pos.z) > h.r) continue;
         if (v.shield > 0) continue;
         if (h.kind === 'glue') { v.vel.multiplyScalar(Math.exp(-3.2 * dt)); if (!v.isPlayer) v.lastHit = this.time; }
@@ -478,6 +509,7 @@ export class Game {
   // ---------- Daño ----------
   damageVehicle(v, dmg, byPlayer) {
     if (v.wrecked > 0 || dmg <= 0) return;
+    if (v.remote) return; // cada jugador calcula su propio daño
     if (v.shield > 0) { this.fx.spawn(new V(v.pos.x, v.y + 0.8, v.pos.z), 6, 0xff6ad5, 5, 0.3, 0.12, -6); return; }
     v.hp -= dmg;
     if (v.isPlayer) {
@@ -523,7 +555,7 @@ export class Game {
       if (v.isPlayer) this.hud.msg('¡RATONERA!', 'bad');
       else if (mine) this.addScore(150, `¡${v.name.toUpperCase()} CAYÓ EN TU RATONERA! +150`, 'derribo');
     }
-    if (e.owner === 'player') { e.timer = Infinity; e.alive = false; setTimeout(() => this.dyn && this.dyn.remove(e.mesh), 1500); }
+    if (e.owner) { e.timer = Infinity; e.alive = false; setTimeout(() => this.dyn && this.dyn.remove(e.mesh), 1500); }
   }
 
   // ---------- Bucle ----------
@@ -579,6 +611,7 @@ export class Game {
       this.finishTimer -= dt;
       this.syncAll(dt, true);
       if (!this.fpsOn) this.updateChaseCam(dt);
+      if (this.online) this.netSend(dt);
       if (this.finishTimer <= 0) { this.state = 'results'; this.ui.showResults(this.result); }
     }
     this.fx.update(dt);
@@ -611,7 +644,7 @@ export class Game {
       if (!this.fpsOn) p.update(dt, { steer: 0, throttle: this.result && this.result.win ? 0.4 : -1, turbo: false });
     } else p.syncMesh(dt);
     for (const r of this.rivals) if (r.alive !== false) {
-      if (coast) this.aiDrive(r, dt); else r.syncMesh(dt);
+      if (coast) { if (r.remote) this.updateRemote(r, dt); else this.aiDrive(r, dt); } else r.syncMesh(dt);
     }
     this.animateProps(dt);
   }
@@ -620,6 +653,50 @@ export class Game {
     for (const pk of this.pickups) { pk.mesh.userData.item.rotation.y += dt * 2.5; pk.mesh.position.y = pk.pos.y + Math.sin(this.t * 3 + pk.pos.x) * 0.2; }
     if (this.vacuum) this.vacuum.brush.rotation.x += dt * 25;
     for (const g of this.gates) if (g.mesh.visible) g.mesh.userData.beam.rotation.y += dt;
+  }
+
+  // ---------- En línea ----------
+  updateRemote(r, dt) {
+    const t = r.tgt, k = Math.min(1, dt * 12);
+    r.pos.x += (t.x - r.pos.x) * k; r.pos.z += (t.z - r.pos.z) * k; r.y += (t.y - r.y) * k;
+    r.heading += wrapA(t.h - r.heading) * k;
+    r.near = this.track.nearest(r.pos, r.hint); r.hint = r.near.i;
+    r.fwdSpeed = Math.hypot(r.vel.x, r.vel.z);
+    r.syncMesh(dt);
+    if (r.wrecked <= 0) { r.mesh.rotation.z = r.roll; }
+  }
+  netSend(dt) {
+    const p = this.player;
+    this.netT -= dt;
+    if (this.netT > 0) return;
+    this.netT = 1 / 15;
+    this.net.send({ t: 'st', x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), y: +p.y.toFixed(2), h: +p.heading.toFixed(3), vx: +p.vel.x.toFixed(1), vz: +p.vel.z.toFixed(1), lap: p.lap, wr: p.wrecked > 0 ? 1 : 0, sh: p.shield > 0 ? 1 : 0, hp: Math.round(p.hp / p.maxHp * 100), fin: p.finished ? 1 : 0 });
+  }
+  netReceive(d) {
+    if (!this.online || !this.dyn) return;
+    const r = this.rivals.find(x => x.netId === d.from);
+    if (d.t === 'st' && r) {
+      r.tgt.x = d.x; r.tgt.z = d.z; r.tgt.y = d.y; r.tgt.h = d.h; r.vel.set(d.vx, 0, d.vz); r.lap = d.lap;
+      if (d.wr && r.wrecked <= 0) { r.wrecked = 99; this.fx.boom(new V(r.pos.x, r.y + 0.6, r.pos.z), 1); sfx('boom'); }
+      if (!d.wr && r.wrecked > 0) { r.wrecked = 0; r.mesh.rotation.z = 0; }
+      r.shield = d.sh ? 1 : 0;
+    } else if (d.t === 'fire' && r) {
+      const from = new V(d.x, d.y, d.z), dir = new V(d.dx, d.dy, d.dz);
+      this.fireBullet(from, dir, d.spd, d.dmg, 'remote', d.kind, { splash: d.splash, target: d.target === this.net.id ? this.player : null, life: d.kind === 'rocket' ? 3 : 2.2 });
+      if (r.pos.distanceTo(this.player.pos) < 30) sfx(d.kind === 'rocket' ? 'rocket' : 'shot');
+    } else if (d.t === 'drop') {
+      this.spawnDrop(d.kind, new V(d.x, 0, d.z), d.h, 'remote');
+    } else if (d.t === 'knock' && d.target === this.net.id) {
+      const p = this.player;
+      if (p.shield > 0) return;
+      p.air = true; p.vy = 9; p.spin = 0.8; p.stun = 1; p.vel.x += d.vx; p.vel.z += d.vz;
+      this.damageVehicle(p, d.dmg, false); this.hud.msg('¡TE MANDARON A VOLAR!', 'bad');
+    } else if (d.t === 'fin') {
+      const who = r || null;
+      if (who && !this.finishOrder.includes(who)) { who.finished = true; this.finishOrder.push(who); this.hud.msg(`${who.name.toUpperCase()} LLEGÓ ${this.finishOrder.length}º`); }
+    } else if (d.t === 'left' && r) {
+      r.alive = false; r.mesh.visible = false; this.hud.msg(`${r.name.toUpperCase()} SE SALIÓ`, 'bad');
+    }
   }
 
   aiDrive(r, dt) {
@@ -694,7 +771,7 @@ export class Game {
     this.playerFire(dt);
     if (this.state !== 'playing') return;
     // Rivales
-    for (const r of this.rivals) if (r.alive !== false) this.aiDrive(r, dt);
+    for (const r of this.rivals) if (r.alive !== false) { if (r.remote) this.updateRemote(r, dt); else this.aiDrive(r, dt); }
     this.carCollisions();
     this.updateEnemies(dt);
     this.updateBullets(dt);
@@ -714,6 +791,7 @@ export class Game {
       }
       v.pos.x = clamp(v.pos.x, -118, 118); v.pos.z = clamp(v.pos.z, -118, 118);
     }
+    if (this.online) this.netSend(dt);
     if (M.type === 'vacuum') this.updateVacuum(dt);
     if (M.type === 'assault') this.updateAssault(dt);
     this.updateChaseCam(dt);
@@ -738,6 +816,22 @@ export class Game {
       const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz), rr = a.radius + b.radius;
       if (d >= rr || d < 1e-4 || Math.abs(a.y - b.y) > 1) continue;
       const nx = dx / d, nz = dz / d, pen = (rr - d) / 2;
+      if (a.remote || b.remote) {
+        // contra otro jugador: solo me muevo yo; él calcula lo suyo en su pantalla
+        const me = a.remote ? b : a, o = a.remote ? a : b;
+        if (!me.isPlayer || o.remote === me.remote) continue;
+        const sx = me === a ? -nx : nx, sz = me === a ? -nz : nz; // de o hacia mí
+        me.pos.x += sx * pen * 2; me.pos.z += sz * pen * 2;
+        const rel = (me.vel.x - o.vel.x) * sx + (me.vel.z - o.vel.z) * sz;
+        if (rel < 0) {
+          me.vel.x -= sx * rel * 1.5; me.vel.z -= sz * rel * 1.5;
+          if (me.shield > 0 && (o.knockCd || 0) < this.time) {
+            o.knockCd = this.time + 1; this.net.send({ t: 'knock', target: o.netId, vx: -sx * 18, vz: -sz * 18, dmg: 35 });
+            this.fx.spawn(new V(o.pos.x, o.y + 0.6, o.pos.z), 16, 0xff6ad5, 8, 0.4, 0.15, -8); sfx('boom');
+          } else if (-rel > 6) { this.damageVehicle(me, (-rel - 6) * 0.8, false); sfx('hit'); this.fx.spawn(new V(me.pos.x - sx, me.y + 0.6, me.pos.z - sz), 12, 0xffd27a, 7, 0.3, 0.1, -10); }
+        }
+        continue;
+      }
       a.pos.x -= nx * pen; a.pos.z -= nz * pen; b.pos.x += nx * pen; b.pos.z += nz * pen;
       const rv = (b.vel.x - a.vel.x) * nx + (b.vel.z - a.vel.z) * nz;
       if (rv < 0) {
@@ -768,10 +862,11 @@ export class Game {
     for (const e of this.enemies) {
       if (e.kind === 'trap') {
         if (!e.armed) { e.timer -= dt; if (e.timer <= 0) { e.armed = true; e.alive = true; e.bar.rotation.x = 0; } continue; }
-        if (e.owner === 'player' && (e.arm -= dt) > 0) continue;
+        if (e.owner && (e.arm -= dt) > 0) continue;
         for (const v of [p, ...this.rivals]) {
           if (v.alive === false || v.wrecked > 0 || v.y > 0.6 + this.track.heightAt(v.near.s)) continue;
           if (e.owner === 'player' && v === p) continue;
+          if (v.remote) continue;
           if (Math.hypot(v.pos.x - e.pos.x, v.pos.z - e.pos.z) < 1.4) { this.snapTrap(e, v); break; }
         }
         continue;
@@ -856,7 +951,7 @@ export class Game {
             break;
           }
         }
-      } else if (!dead && b.owner === 'enemy' && !this.fpsOn) {
+      } else if (!dead && (b.owner === 'enemy' || b.owner === 'remote') && !this.fpsOn) {
         if (p.wrecked <= 0 && Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z) < 1.2 && Math.abs(b.pos.y - (p.y + 0.6)) < 1.4) {
           this.damageVehicle(p, b.dmg, false); dead = true;
           if (b.kind === 'band' && !(p.shield > 0)) { p.vel.multiplyScalar(0.7); p.spin = 0.15; }
@@ -1141,6 +1236,13 @@ export class Game {
     const M = this.mission, p = this.player;
     this.finishOrder.push(p);
     const place = this.finishOrder.indexOf(p) + 1;
+    if (M.online) {
+      p.finished = true; this.net.send({ t: 'fin', time: this.time });
+      const pos = place;
+      this.score += [1500, 1000, 600, 300][pos - 1] || 0;
+      this.endMission(true, pos === 1 ? '¡GANASTE LA CARRERA!' : `¡LLEGASTE ${pos}º!`, { place: pos, stars: Math.max(0, 4 - pos) });
+      return;
+    }
     if (M.type === 'race') {
       const bonus = [1500, 1000, 600, 300, 100, 0][place - 1] || 0;
       this.score += bonus;

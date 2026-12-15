@@ -61,6 +61,7 @@
     <p class="tag">Carritos de juguete rayados, armados y sin frenos. Toda la casa es la pista.</p>
     <div class="btns">
       <button class="big" id="btn-play">JUGAR</button>
+      <button class="big alt" id="btn-online">EN LÍNEA</button>
       <button id="btn-help">CONTROLES</button>
       <button id="btn-set">CONFIGURACIÓN</button>
     </div>
@@ -114,6 +115,28 @@
       <ul id="b-tips"></ul>
       <div id="b-ctrl"></div>
       <div class="btns row"><button id="b-back">ATRÁS</button><button class="big" id="b-go">¡ARRANCAR!</button></div>
+    </div>
+  </div>
+
+  <!-- En línea -->
+  <div id="online" class="screen hidden">
+    <div class="panel setp">
+      <h1>EN LÍNEA</h1>
+      <div id="o-start">
+        <div class="srow"><div class="l">Tu nombre</div><input id="o-name" maxlength="14" placeholder="ZERO"></div>
+        <div class="srow"><div><div class="l">Tu carrito</div><div class="h">Se cambia en el garaje (JUGAR)</div></div><b id="o-car"></b></div>
+        <div class="btns row" style="margin-top:12px"><button class="big" id="o-create">CREAR SALA</button></div>
+        <div class="srow"><div class="l">¿Te pasaron un código?</div><div class="seg"><input id="o-code" maxlength="4" placeholder="ABCD"><button id="o-join">UNIRME</button></div></div>
+      </div>
+      <div id="o-lobby" class="hidden">
+        <div class="code">SALA <b id="o-codeshow"></b></div>
+        <p class="h" style="text-align:center">Pásale este código a tus amigos (máximo 4 jugadores)</p>
+        <div id="o-players"></div>
+        <div class="btns row"><button class="big" id="o-go">¡ARRANCAR CARRERA!</button></div>
+        <p id="o-wait" class="h" style="text-align:center"></p>
+      </div>
+      <p id="o-msg"></p>
+      <div class="btns row"><button id="o-back">SALIR</button></div>
     </div>
   </div>
 
