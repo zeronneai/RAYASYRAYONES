@@ -352,9 +352,11 @@ export class Game {
     this.soldiers = [];
     this.arenaSpots.forEach((s, i) => {
       const far = s.far, perp = s.perp;
-      const hide = new V(s.x + far.x * s.r, 0, s.z + far.z * s.r);
+      const hide = new V(s.x + far.x * (s.r + 0.4), 0, s.z + far.z * (s.r + 0.4));
       const sg = i % 2 ? 1 : -1;
       const peek = hide.clone().addScaledVector(perp, sg * (s.r + 0.6)).addScaledVector(far, -s.r * 0.6);
+      // nunca dentro de una caja, lata o libros: empujar hacia afuera y dentro de la alacena
+      for (const q of [hide, peek]) for (let k = 0; k < 4; k++) { collide(this.colliders, q, 0.75); q.x = clamp(q.x, a.x0 + 1, a.x1 - 1); q.z = clamp(q.z, a.z0 + 1, a.z1 - 1); }
       this.addSoldier(hide, peek, false);
     });
     this.rushTimer = 6; this.rushers = this.mission.rushers;
@@ -1132,7 +1134,7 @@ export class Game {
     this.hud.setHp(f.hp / 100);
     this.hud.setTimer(this.fmtTime(this.timeLeft), this.timeLeft < 10);
     this.hud.setScore(this.score);
-    this.hud.drawMinimap(this.track, { x: f.pos.x, z: f.pos.z, h: f.yaw + Math.PI }, this.soldiers.filter(s => s.alive).map(s => ({ x: s.mesh.position.x, z: s.mesh.position.z, color: '#ff5a3a', r: 2.5 })));
+    this.hud.drawMinimap(this.track, { x: f.pos.x, z: f.pos.z, h: f.yaw + Math.PI }, this.soldiers.filter(s => s.alive).map(s => ({ x: s.mesh.position.x, z: s.mesh.position.z, color: '#ff3a2a', r: 4.5 })), { cx: this.arena.C.x, cz: this.arena.C.z, half: 17, covers: this.arenaSpots });
     if (left === 0) {
       this.addScore(Math.round(this.timeLeft) * 40, `TIEMPO +${Math.round(this.timeLeft) * 40}`);
       this.endMission(true, '¡ALACENA LIMPIA!');

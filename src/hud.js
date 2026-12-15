@@ -81,9 +81,10 @@ export class HUD {
     this._ret = true; e.style.opacity = 1; e.style.transform = `translate(${x}px,${y}px)`;
   }
 
-  drawMinimap(track, me, others) {
+  drawMinimap(track, me, others, view) {
     const g = this.mini, W = g.canvas.width, H = g.canvas.height;
     g.clearRect(0, 0, W, H);
+    if (view) return this.drawArenaMap(me, others, view);
     if (!this._trackPath || this._trackFor !== track) {
       // cache del contorno de la pista
       let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
@@ -124,6 +125,30 @@ export class HUD {
       g.shadowColor = '#3dff7a'; g.shadowBlur = 10;
       g.fillStyle = '#3dff7a'; g.strokeStyle = '#063'; g.lineWidth = 1.5;
       g.beginPath(); g.moveTo(0, 10); g.lineTo(7, -6); g.lineTo(0, -2); g.lineTo(-7, -6); g.closePath(); g.fill(); g.stroke();
+      g.restore();
+    }
+  }
+
+  // Minimapa de la parte a pie: la alacena completa con soldados en rojo
+  drawArenaMap(me, others, v) {
+    const g = this.mini, W = g.canvas.width, H = g.canvas.height;
+    const sc = (Math.min(W, H) - 16) / (v.half * 2);
+    const tx = (x) => W / 2 - (x - v.cx) * sc, tz = (z) => H / 2 - (z - v.cz) * sc;
+    g.fillStyle = 'rgba(10,16,24,0.6)'; g.strokeStyle = 'rgba(160,210,255,0.7)'; g.lineWidth = 2;
+    g.beginPath(); g.rect(W / 2 - v.half * sc, H / 2 - v.half * sc, v.half * 2 * sc, v.half * 2 * sc); g.fill(); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.22)';
+    for (const c of v.covers || []) { g.beginPath(); g.arc(tx(c.x), tz(c.z), c.r * sc * 0.8, 0, 7); g.fill(); }
+    const t = performance.now() / 1000;
+    for (const o of others) {
+      g.shadowColor = '#ff2a1a'; g.shadowBlur = 8;
+      g.fillStyle = o.color; g.strokeStyle = '#fff'; g.lineWidth = 1.5;
+      g.beginPath(); g.arc(tx(o.x), tz(o.z), 4 + Math.sin(t * 6) * 0.8, 0, 7); g.fill(); g.stroke();
+      g.shadowBlur = 0;
+    }
+    if (me) {
+      g.save(); g.translate(tx(me.x), tz(me.z)); g.rotate(-me.h + Math.PI);
+      g.fillStyle = '#3dff7a'; g.strokeStyle = '#063'; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(0, 9); g.lineTo(6, -5); g.lineTo(0, -2); g.lineTo(-6, -5); g.closePath(); g.fill(); g.stroke();
       g.restore();
     }
   }
