@@ -138,41 +138,45 @@ export class Track {
     arch.position.copy(this.p[0]); arch.rotation.y = Math.atan2(this.t[0].x, this.t[0].z);
     scene.add(arch);
 
-    // Superficies elevadas (libros con escaleras y rampas de cartón)
-    const ep = [], ec = [], uvs = [];
-    const bookCols = ['#7b2d26', '#26466b', '#2f5d3a', '#b88a2e', '#5b3a6e', '#6e6e62'].map(c => new THREE.Color(c));
-    const card = new THREE.Color(1, 1, 1), cardSide = new THREE.Color(0.8, 0.78, 0.74);
-    const quad = (a, b, c, d, color) => {
-      const top = Math.abs(a.y - b.y) < 0.01 && Math.abs(a.y - d.y) < 3 && Math.abs(b.x - a.x) + Math.abs(b.z - a.z) > 1;
-      for (const v of [a, b, c, a, c, d]) {
-        ep.push(v.x, v.y, v.z); ec.push(color.r, color.g, color.b);
-        if (top) uvs.push(v.x * 0.07, v.z * 0.07); else uvs.push((v.x + v.z) * 0.07, v.y * 0.07);
-      }
+    // Superficies elevadas: rampas de cartón y libros (tela gastada arriba, lomos de libros a los lados)
+    const bufs = { card: { p: [], c: [], u: [] }, btop: { p: [], c: [], u: [] }, bside: { p: [], c: [], u: [] } };
+    const bookTints = ['#ffffff', '#9fb4ff', '#b6e0a8', '#ffe2a0', '#d8b8ff', '#d0c8c0'].map(c => new THREE.Color(c));
+    const white = new THREE.Color(1, 1, 1), cardSide = new THREE.Color(0.8, 0.78, 0.74);
+    const quad = (B, a, b, c, d, color, uvf) => {
+      for (const v of [a, b, c, a, c, d]) { B.p.push(v.x, v.y, v.z); B.c.push(color.r, color.g, color.b); B.u.push(...uvf(v)); }
     };
+    const topUV = (v) => [v.x * 0.07, v.z * 0.07];
     for (let i = 0; i < N; i++) {
       const j = (i + 1) % N;
       const s0 = this.s[i], s1 = j === 0 ? this.L : this.s[j];
       const h0 = this.heightAt(s0), h1 = this.heightAt(s1 - 0.001);
       if (h0 < 0.001 && h1 < 0.001) continue;
-      const kind = this.elevKind(s0) || this.elevKind(s1 - 0.001);
-      const topC = kind === 'books' ? bookCols[Math.floor(s0 / 1.3) % bookCols.length] : card;
-      const sideC = kind === 'books' ? topC.clone().multiplyScalar(0.8) : cardSide;
+      const books = (this.elevKind(s0) || this.elevKind(s1 - 0.001)) === 'books';
       const L0 = this.p[i].clone().addScaledVector(this.n[i], hw), R0 = this.p[i].clone().addScaledVector(this.n[i], -hw);
       const L1 = this.p[j].clone().addScaledVector(this.n[j], hw), R1 = this.p[j].clone().addScaledVector(this.n[j], -hw);
-      quad(L0.clone().setY(h0), R0.clone().setY(h0), R1.clone().setY(h1), L1.clone().setY(h1), topC);
-      quad(L0.clone().setY(0), L0.clone().setY(h0), L1.clone().setY(h1), L1.clone().setY(0), sideC);
-      quad(R0.clone().setY(h0), R0.clone().setY(0), R1.clone().setY(0), R1.clone().setY(h1), sideC);
-      if (h1 < 0.01 && h0 > 0.2) { // cara final del salto
-        quad(L1.clone().setY(0), R1.clone().setY(0), R0.clone().setY(h0), L0.clone().setY(h0), sideC);
-      }
+      const top = books ? bufs.btop : bufs.card, side = books ? bufs.bside : bufs.card;
+      const tc = books ? bookTints[Math.floor(s0 / 9) % bookTints.length] : white;
+      const sc = books ? white : cardSide;
+      const a0 = L0.clone().setY(h0), b0 = R0.clone().setY(h0), c1 = R1.clone().setY(h1), d1 = L1.clone().setY(h1);
+      quad(top, a0, b0, c1, d1, tc, topUV);
+      const lA = L0.clone().setY(0), lD = L1.clone().setY(0), rB = R0.clone().setY(0), rC = R1.clone().setY(0);
+      const suv = (v) => [((v.equals(lA) || v.equals(a0) || v.equals(rB) || v.equals(b0)) ? s0 : s1) / (books ? 26 : 14), v.y / (books ? 6 : 14)];
+      quad(side, lA, a0, d1, lD, sc, suv);
+      quad(side, b0, rB, rC, c1, sc, suv);
+      if (h1 < 0.01 && h0 > 0.2) quad(side, lD, rC, b0, a0, sc, (v) => [(v.x + v.z) * 0.07, v.y * 0.07]);
     }
-    const eg = new THREE.BufferGeometry();
-    eg.setAttribute('position', new THREE.Float32BufferAttribute(ep, 3));
-    eg.setAttribute('color', new THREE.Float32BufferAttribute(ec, 3));
-    eg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    eg.computeVertexNormals();
-    const em = new THREE.Mesh(eg, new THREE.MeshStandardMaterial({ vertexColors: true, map: nbTex('nb_card.webp', true), roughness: 0.85, side: THREE.DoubleSide }));
-    em.castShadow = true; em.receiveShadow = true;
-    scene.add(em);
+    const mk = (B, map, rough) => {
+      if (!B.p.length) return;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(B.p, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(B.c, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(B.u, 2));
+      g.computeVertexNormals();
+      const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, map, roughness: rough, side: THREE.DoubleSide }));
+      m.castShadow = true; m.receiveShadow = true; scene.add(m);
+    };
+    mk(bufs.card, nbTex('nb_card.webp', true), 0.85);
+    mk(bufs.btop, nbTex('nb_bookcover.webp', true), 0.8);
+    mk(bufs.bside, nbTex('nb_bookspines.webp', true), 0.75);
   }
 }
