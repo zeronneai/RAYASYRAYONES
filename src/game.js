@@ -12,6 +12,7 @@ import { MISSIONS } from './missions.js';
 import { Post } from './post.js';
 import { buildWorkshop, setWorkshopCars } from './workshop.js';
 import { buildKitchenDecor, getModel, fitModel } from './kitchen.js';
+import { hasSoldier, makeSoldier, setSoldierMode, tickSoldier } from './soldier3d.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { settings, diff, SPEED, ASSIST, CAM } from './settings.js';
 
@@ -144,7 +145,8 @@ export class Game {
     else { v.steerRate = 12; v.gripMul = 1.1; }
   }
   // Nivel de agresividad: dificultad elegida x número de misión
-  lvl() { return 1 + ((this.mission ? this.mission.num : 1) - 1) * 0.18; }
+  // dificultad por número de misión: sube poco (antes el nivel 6 disparaba casi el doble de rápido); lo difícil viene de cuántos enemigos hay
+  lvl() { return Math.min(1.3, 1 + ((this.mission ? this.mission.num : 1) - 1) * 0.07); }
 
   // resolución dinámica: si el celular no aguanta, baja la resolución poco a poco (y la sube si va sobrado)
   perf(raw) {
@@ -198,7 +200,7 @@ export class Game {
     this.colliders = this.staticColliders.slice();
     this.rivals = []; this.enemies = []; this.bullets = []; this.pickups = []; this.gates = []; this.soldiers = []; this.lasers = [];
     this.score = 0; this.derribos = 0; this.item = { kind: 'rocket', n: 1 }; this.hazards = []; this.finishOrder = []; this.time = 0;
-    this.vacuum = null; this.rollers = null; this.elimDone = 0; this.fpsOn = false; this.result = null; this.resetCd = 0; this.regenOn = false;
+    this.vacuum = null; this.rollers = null; this.elimDone = 0; this.fpsOn = false; this.footStage = null; this.footDone = false; this.sprintPlace = 0; this.result = null; this.resetCd = 0; this.regenOn = false;
 
     const def = VEHICLES[vehId];
     const model = def.build(this.customFor && this.customFor(vehId));
@@ -250,6 +252,13 @@ export class Game {
       p.lap = -1;
       this.spawnHazards(M);
       if (M.type === 'vacuum') this.spawnVacuum();
+      if (M.sprint) this.buildSprintGoal(M.sprint);
+    } else if (M.type === 'fps') {
+      // Puro shooter: llegas a pie (la cámara baja volando a la zona de combate)
+      p.place(L - 4, 0); p.lap = -1; p.mesh.visible = false;
+      this.spawnHazards({ ...M, snipers: null, turrets: null, traps: null, pickups: null, shieldAt: null });
+      this.buildArena();
+      this.timeLeft = M.fpsTime * diff().time;
     } else if (M.type === 'assault') {
       p.place(L - 4, 0); p.lap = -1;
       this.spawnHazards(M);
@@ -260,8 +269,8 @@ export class Game {
     this.camHeading = p.heading;
     this.camPos.copy(p.pos).add(new V(-Math.sin(p.heading) * 7, 3, -Math.cos(p.heading) * 7));
     this.hud.show(true);
-    this.hud.mode(M.type === 'assault' ? 'assault' : 'race');
-    this.hud.setPosVisible(M.type !== 'assault');
+    this.hud.mode(M.type === 'assault' || M.type === 'fps' ? 'assault' : 'race');
+    this.hud.setPosVisible(M.type !== 'assault' && M.type !== 'fps');
     this.hud.setVacuum(null);
     { const vl = document.getElementById('vaclabel'); if (vl) vl.textContent = M.boss === 'cat' ? 'EL GATO' : 'ASPIRADORA'; }
     this.hud.setObjective(M.objective);
@@ -305,7 +314,9 @@ export class Game {
       const tower = buildBookTower(3.5 + Math.random() * 2, (u * 100) | 0);
       const gy = this.world.groundY ? this.world.groundY(pos.x, pos.z) : 0;
       tower.position.copy(pos).setY(gy); this.dyn.add(tower);
-      const sol = buildSoldier('#4f6b33'); sol.scale.setScalar(1.6); sol.position.set(pos.x, gy + tower.userData.top, pos.z); this.dyn.add(sol);
+      let sol;
+      if (hasSoldier()) { sol = makeSoldier(1.75, 0xe2c99a); setSoldierMode(sol, 'aim'); } else { sol = buildSoldier('#4f6b33'); sol.scale.setScalar(1.6); }
+      sol.position.set(pos.x, gy + tower.userData.top, pos.z); this.dyn.add(sol);
       const col = { type: 'circle', x: pos.x, z: pos.z, r: 2.2, y0: gy - 2, y1: gy + 30 }; this.colliders.push(col);
       this.enemies.push({ kind: 'sniper', mesh: sol, tower, pos: new V(pos.x, gy + tower.userData.top + 1, pos.z), r: 1.1, hp: 25, alive: true, cd: 2 + Math.random() * 3, aim: 0, laser: null, pts: 150 });
     }
@@ -406,8 +417,8 @@ export class Game {
   }
 
   // Arena de la alacena para la fase a pie
-  buildArena() {
-    const C = new V(86, 0, -86), H = 15;
+  buildArena(cfg = this.mission.arena || {}) {
+    const C = cfg.C ? new V(cfg.C[0], 0, cfg.C[1]) : new V(86, 0, -86), H = cfg.H || 15;
     this.arena = { C, x0: C.x - H, x1: C.x + H, z0: C.z - H, z1: C.z + H };
     const covers = [];
     const far = new V(1, 0, -1).normalize(), perp = new V(1, 0, 1).normalize();
@@ -429,7 +440,8 @@ export class Game {
       add(m, x, z, 3.5, lying ? 5.5 : 1.25);
       return { x, z, r: lying ? 4 : 3.6 };
     };
-    const spots = [books(-6, -1, 2.6, 3), cereal(4, -5, true, 0), can(-1, 5), can(8, 3), books(-3, 10, 3.2, 7), cereal(9, 10, false, 1), books(-10, -9, 2.2, 11), can(2, -12)];
+    const lay = cfg.layout || [['b', -6, -1, 2.6], ['c', 4, -5, 1], ['n', -1, 5], ['n', 8, 3], ['b', -3, 10, 3.2], ['c', 9, 10, 0], ['b', -10, -9, 2.2], ['n', 2, -12]];
+    const spots = lay.map(([k, x, z, e], i) => k === 'b' ? books(x, z, e, 3 + i * 4) : k === 'c' ? cereal(x, z, !!e, i % 2) : can(x, z));
     // borde de fichas de dominó
     const dm = plainMat(0xf3eee2, 0.4);
     for (let i = -H; i <= H; i += 2.2) for (const [x, z] of [[i, -H - 1], [H + 1, i], [i, H + 1], [-H - 1, i]]) {
@@ -441,33 +453,42 @@ export class Game {
     this.arenaSpots = spots.map(s => ({ ...s, x: s.x + C.x, z: s.z + C.z, far, perp }));
   }
 
-  startFps() {
-    const a = this.arena;
+  startFps(cfg = this.mission) {
+    const a = this.arena, M = cfg;
+    this.waves = M.waves || [{ hide: 99, rush: M.rushers || 0 }]; this.wave = 0; this.waveBonus = M.waveBonus || 20;
     this.fpsOn = true; input.fpsMode = true;
     this.hud.mode('fps');
     this.fpsCtl.start(new V(a.x0 + 2.5, 0, a.z1 - 2.5), Math.atan2(-1, 1) + Math.PI);
     const start = new V(a.x0 + 2.5, 0, a.z1 - 2.5);
     this.fpsCtl.yaw = Math.atan2(-(a.C.x - start.x), -(a.C.z - start.z));
-    this.timeLeft = this.mission.fpsTime * diff().time;
+    this.timeLeft = (M.fpsTime || M.time || 45) * diff().time;
     setEngine(0, false); setVacuum(0);
     this.soldiers = [];
-    this.arenaSpots.forEach((s, i) => {
+    this.spawnWave(0);
+    this.hud.msg(this.waves.length > 1 ? `¡A PIE! OLEADA 1 DE ${this.waves.length}` : (M.footMsg || '¡A PIE! LIMPIA LA ALACENA'), 'big');
+    this.hud.setObjective('ELIMINA A TODOS LOS SOLDADOS'); this.hud.speedLines(0); this.hud.wrongWay(false);
+    if (!input.touch && !this.mobile) try { this.renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch {}
+  }
+  spawnWave(w) {
+    const a = this.arena, W = this.waves[w];
+    this.wave = w;
+    const spots = this.arenaSpots.slice().sort(() => Math.random() - 0.5).slice(0, Math.min(W.hide, this.arenaSpots.length));
+    spots.forEach((s, i) => {
       const far = s.far, perp = s.perp;
       const hide = new V(s.x + far.x * (s.r + 0.4), 0, s.z + far.z * (s.r + 0.4));
       const sg = i % 2 ? 1 : -1;
       const peek = hide.clone().addScaledVector(perp, sg * (s.r + 0.6)).addScaledVector(far, -s.r * 0.6);
       // nunca dentro de una caja, lata o libros: empujar hacia afuera y dentro de la alacena
       for (const q of [hide, peek]) for (let k = 0; k < 4; k++) { collide(this.colliders, q, 0.75); q.x = clamp(q.x, a.x0 + 1, a.x1 - 1); q.z = clamp(q.z, a.z0 + 1, a.z1 - 1); }
-      this.addSoldier(hide, peek, false);
+      const sol = this.addSoldier(hide, peek, false);
+      sol.t = 1.5 + i * 0.4 + Math.random() * 2; // que no salgan todos al mismo tiempo
     });
-    this.rushTimer = 6; this.rushers = this.mission.rushers;
-    this.fpsTotal = this.soldiers.length + this.rushers;
-    this.hud.msg('¡A PIE! LIMPIA LA ALACENA', 'big');
-    this.hud.setObjective('ELIMINA A TODOS LOS SOLDADOS'); this.hud.speedLines(0); this.hud.wrongWay(false);
-    if (!input.touch && !this.mobile) try { this.renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch {}
+    this.rushTimer = w === 0 ? 6 : 3; this.rushers = W.rush || 0;
   }
   addSoldier(hide, peek, rusher) {
-    const m = buildSoldier('#b39b6b', rusher ? 'run' : 'stand'); m.scale.setScalar(1.45);
+    let m;
+    if (hasSoldier()) { m = makeSoldier(1.6, 0xe2c99a); setSoldierMode(m, rusher ? 'run' : 'idle'); }
+    else { m = buildSoldier('#b39b6b', rusher ? 'run' : 'stand'); m.scale.setScalar(1.45); }
     m.position.copy(hide); this.dyn.add(m);
     m.traverse(o => { o.userData.soldier = true; });
     const s = { mesh: m, hide, peek, rusher, hp: 40, alive: true, state: 'hide', t: 1 + Math.random() * 3, laser: null };
@@ -724,7 +745,7 @@ export class Game {
         if (c > 0) { this.hud.center(String(c), 'count'); sfx('count'); }
         else { this.hud.center('¡YA!', 'go'); sfx('go'); }
       }
-      if (this.countdown <= 0.6) this.state = 'playing';
+      if (this.countdown <= 0.6) { this.state = 'playing'; if (this.mission.type === 'fps') { this.state = 'dismount'; this.dismount = 1.6; } }
       this.syncAll(dt);
       this.updateChaseCam(dt);
     } else if (this.state === 'playing') {
@@ -739,7 +760,7 @@ export class Game {
       const target = new V(a.x0 + 2.5, 1.15, a.z1 - 2.5);
       this.camera.position.lerp(target, Math.min(1, dt * 3 * (0.3 + k)));
       this.camera.lookAt(a.C.x, 1 + (1 - k) * 2, a.C.z);
-      if (this.dismount <= 0) { this.state = 'playing'; this.startFps(); }
+      if (this.dismount <= 0) { this.state = 'playing'; this.startFps(this.footCfg || this.mission); }
     } else if (this.state === 'finished') {
       this.finishTimer -= dt;
       this.syncAll(dt, true);
@@ -933,7 +954,20 @@ export class Game {
     for (const v of [p, ...this.rivals]) {
       if (v.alive === false || v.wrecked > 0) continue;
       if (v.y > 3) continue;
-      const hit = collide(this.colliders, v.pos, v.radius, v.y);
+      // barrido: a alta velocidad el carrito avanzaba más que el grueso de una pata o un poste y lo atravesaba
+      let hit = null;
+      if (v.prevX !== undefined) {
+        const ddx = v.pos.x - v.prevX, ddz = v.pos.z - v.prevZ, dd = Math.hypot(ddx, ddz), n = Math.min(8, Math.ceil(dd / 0.45));
+        if (n > 1) {
+          const tx = v.pos.x, tz = v.pos.z;
+          for (let k = 1; k <= n; k++) {
+            v.pos.x = v.prevX + ddx * k / n; v.pos.z = v.prevZ + ddz * k / n;
+            hit = collide(this.colliders, v.pos, v.radius, v.y);
+            if (hit) break;
+            if (k === n) { v.pos.x = tx; v.pos.z = tz; }
+          }
+        } else hit = collide(this.colliders, v.pos, v.radius, v.y);
+      } else hit = collide(this.colliders, v.pos, v.radius, v.y);
       if (hit) {
         const vn = v.vel.x * hit.nx + v.vel.z * hit.nz;
         if (vn < 0) { v.vel.x -= hit.nx * vn * 1.4; v.vel.z -= hit.nz * vn * 1.4; v.vel.multiplyScalar(0.75); }
@@ -945,6 +979,11 @@ export class Game {
     if (M.type === 'vacuum') this.updateVacuum(dt);
     if (M.elim && this.state === 'playing') this.updateElim();
     if (M.type === 'assault') this.updateAssault(dt);
+    if (this.state === 'playing' && (M.foot || M.sprint) && p.wrecked <= 0) {
+      const prog = p.progress() / this.track.L;
+      if (M.sprint && prog >= M.sprint) { this.finishSprint(); return; }
+      if (M.foot && M.foot.at && !this.footDone && prog >= M.foot.at) { this.startFoot('mid'); return; }
+    }
     this.updateChaseCam(dt);
     setEngine(Math.min(1.3, Math.abs(p.speed) / p.def.top), p.wrecked <= 0);
     // blindaje que se recupera solo si llevas un rato sin recibir daño
@@ -1304,6 +1343,7 @@ export class Game {
       if (!s.alive) { if (s.fall < 1) { s.fall = Math.min(1, (s.fall || 0) + dt * 3); s.mesh.rotation.x = -s.fall * 1.5; } continue; }
       left++;
       const m = s.mesh;
+      if (m.userData.anim) { const want = s.rusher ? 'run' : s.state === 'aim' ? 'aim' : (s.state === 'out' || s.state === 'back') ? 'run' : 'idle'; if (s.mode !== want) { s.mode = want; setSoldierMode(m, want); } tickSoldier(m, dt); }
       m.rotation.y = Math.atan2(f.pos.x - m.position.x, f.pos.z - m.position.z);
       s.t -= dt;
       if (s.rusher) {
@@ -1332,6 +1372,7 @@ export class Game {
       let dead = b.life <= 0 || b.pos.y < 0;
       if (!dead && Math.hypot(b.pos.x - f.pos.x, b.pos.z - f.pos.z) < 0.5 && b.pos.y < (f.height || 1.15) + 0.25 && b.pos.y > f.jy - 0.1) {
         dead = true; f.hp -= b.dmg; f.lastHurt = this.time; this.hud.flash(); sfx('hurt');
+        this.hud.hitDir && this.hud.hitDir(Math.atan2(-b.vel.x, -b.vel.z) - f.yaw - Math.PI);
       }
       if (!dead) for (const c of fpsCols) {
         if (c.type !== 'circle' && inCol(c, b.pos.x, b.pos.z) && b.pos.y < 6) { dead = true; break; }
@@ -1348,14 +1389,28 @@ export class Game {
     this.hud.setHp(f.hp / 100); this.hud.setRegen(!!this.regenOn);
     this.hud.setTimer(this.fmtTime(this.timeLeft), this.timeLeft < 10);
     this.hud.setScore(this.score);
-    this.hud.drawMinimap(this.track, { x: f.pos.x, z: f.pos.z, h: f.yaw + Math.PI }, this.soldiers.filter(s => s.alive).map(s => ({ x: s.mesh.position.x, z: s.mesh.position.z, color: '#ff3a2a', r: 4.5 })), { cx: this.arena.C.x, cz: this.arena.C.z, half: 17, covers: this.arenaSpots });
-    if (left === 0) {
+    this.hud.drawMinimap(this.track, { x: f.pos.x, z: f.pos.z, h: f.yaw + Math.PI }, this.soldiers.filter(s => s.alive).map(s => ({ x: s.mesh.position.x, z: s.mesh.position.z, color: '#ff3a2a', r: 4.5 })), { cx: this.arena.C.x, cz: this.arena.C.z, half: (this.arena.x1 - this.arena.x0) / 2 + 2, covers: this.arenaSpots });
+    if (left === 0 && this.wave < this.waves.length - 1) {
+      this.spawnWave(this.wave + 1); this.timeLeft += this.waveBonus;
+      this.hud.center(`OLEADA ${this.wave + 1} DE ${this.waves.length}`, 'bad'); sfx('go');
+      this.addScore(500, `OLEADA SUPERADA +500  +${this.waveBonus}s`, 'gate');
+      return;
+    }
+    if (left === 0 && this.footStage === 'mid') { this.addScore(Math.round(this.timeLeft) * 30 + 400, `ZONA LIMPIA +${Math.round(this.timeLeft) * 30 + 400}`, 'gate'); this.endFoot(); return; }
+    if (left === 0 && this.footStage === 'end') {
       this.addScore(Math.round(this.timeLeft) * 40, `TIEMPO +${Math.round(this.timeLeft) * 40}`);
-      this.endMission(true, '¡ALACENA LIMPIA!');
+      const pl = this.sprintPlace, stars = Math.min(3, 1 + (pl === 1 ? 1 : 0) + (f.hp > 50 ? 1 : 0));
+      this.score += [1500, 1000, 600][pl - 1] || 0;
+      this.endMission(true, this.mission.winText || '¡ZONA LIMPIA!', { place: pl, stars });
+    } else if (left === 0) {
+      this.addScore(Math.round(this.timeLeft) * 40, `TIEMPO +${Math.round(this.timeLeft) * 40}`);
+      this.endMission(true, this.mission.winText || '¡ALACENA LIMPIA!');
     } else if (f.hp <= 0) this.endMission(false, '¡TE DERRIBARON!');
     else if (this.timeLeft <= 0) this.endMission(false, '¡SE ACABÓ EL TIEMPO!');
   }
   fpsEnemyShot(from, to, inacc) {
+    // moverte y agacharte te hace más difícil de atinar
+    const f = this.fpsCtl; inacc *= 1 + (Math.abs(input.moveX) + Math.abs(input.moveY) > 0.2 ? 0.9 : 0) + f.crouch * 0.5;
     const dir = to.clone().sub(from).normalize();
     dir.x += (Math.random() - 0.5) * inacc * 2; dir.y += (Math.random() - 0.5) * inacc; dir.z += (Math.random() - 0.5) * inacc * 2;
     if (!this.ebGeo) this.ebGeo = new THREE.SphereGeometry(0.09, 8, 6);
@@ -1376,7 +1431,7 @@ export class Game {
       point = hits[0].point;
       let o = hits[0].object;
       while (o && !o.userData.ref) o = o.parent;
-      if (o) { soldier = o.userData.ref; head = point.y > o.position.y + 0.95; }
+      if (o) { soldier = o.userData.ref; head = point.y > o.position.y + (o.userData.anim ? 1.28 : 0.95); }
     }
     // ayuda de puntería en celular
     if (!soldier && input.touch) {
@@ -1434,7 +1489,7 @@ export class Game {
     if (M.laps) {
       const pos = this.positions();
       h.setPos(pos.indexOf(p) + 1, pos.length);
-      h.setLap(`VUELTA ${clamp(p.lap + 1, 1, M.laps)}/${M.laps}`);
+      h.setLap(M.sprint ? `SPRINT ${clamp(Math.round(p.progress() / this.track.L / M.sprint * 100), 0, 100)}%` : `VUELTA ${clamp(p.lap + 1, 1, M.laps)}/${M.laps}`);
       h.setTimer(this.fmtTime(this.time));
     } else {
       h.setTimer(this.fmtTime(this.timeLeft), this.timeLeft < 10);
@@ -1459,6 +1514,88 @@ export class Game {
     } else h.reticle(0, 0, false);
   }
 
+
+  // ---- Tramos a pie dentro de las carreras ----
+  // Busca un cuadro de piso libre (sin pista, sin muebles, a ras de suelo) cerca de donde vas
+  findArenaSpot(H, near, onTrack = false) {
+    const b = this.world.box || [-131, 131, -131, 131], T = this.track, gy = this.world.groundY;
+    const tp = []; for (let s = 0; s < T.L; s += 2) { const q = T.pointAt(s); tp.push(q.x, q.z, T.heightAt(s)); }
+    const m = T.halfW + 3;
+    let best = null, bd = Infinity;
+    for (let x = b[0] + H + 3; x <= b[1] - H - 3; x += 3) for (let z = b[2] + H + 3; z <= b[3] - H - 3; z += 3) {
+      const d = Math.hypot(x - near.x, z - near.z); if (d >= bd) continue;
+      let ok = true;
+      if (!onTrack) for (let i = 0; i < tp.length && ok; i += 3) if (Math.abs(tp[i] - x) < H + m && Math.abs(tp[i + 1] - z) < H + m && tp[i + 2] < 8) ok = false;
+      if (!ok) continue;
+      for (const c of this.colliders) {
+        if (c.y0 !== undefined && c.y0 > 3) continue;
+        const ex = c.type === 'circle' ? c.r : c.type === 'obox' ? Math.max(c.hw, c.hd) : c.hw, ez = c.type === 'circle' ? c.r : c.type === 'obox' ? Math.max(c.hw, c.hd) : c.hd;
+        if (Math.abs(c.x - x) < H + 2 + (ex || 2) && Math.abs(c.z - z) < H + 2 + (ez || 2)) { ok = false; break; }
+      }
+      if (!ok) continue;
+      if (gy) for (const [ox, oz] of [[0, 0], [-H, -H], [H, -H], [-H, H], [H, H]]) if (gy(x + ox, z + oz) > 0.5) { ok = false; break; }
+      if (ok) { best = [x, z]; bd = d; }
+    }
+    return best;
+  }
+  startFoot(stage) {
+    const M = this.mission, F = M.foot, p = this.player;
+    this.footDone = true;
+    let spot = null, H = F.H || 14;
+    if (F.arena && F.arena.C) spot = F.arena.C;
+    while (!spot && H >= 9) { spot = this.findArenaSpot(H, p.pos); if (!spot) H -= 2; }
+    if (!spot) for (H = F.H || 14; !spot && H >= 8; H -= 2) { spot = this.findArenaSpot(H, p.pos, true); if (spot) break; }
+    if (!spot) { if (stage === 'end') this.endMission(true, `¡${this.sprintPlace}º EN LLEGAR!`, { place: this.sprintPlace, stars: Math.max(1, 4 - this.sprintPlace) }); return; }
+    const k = H / 15;
+    const lay = (F.arena && F.arena.layout) || [['b', -6, -1, 2.6], ['c', 4, -5, 1], ['n', -1, 5], ['n', 8, 3], ['b', -3, 10, 3.2], ['c', 9, 10, 0], ['b', -10, -9, 2.2], ['n', 2, -12]].map(([t, x, z, e]) => [t, x * k, z * k, e]);
+    this.footColN = this.colliders.length; this.footDynN = this.dyn.children.length;
+    this.buildArena({ C: spot, H, layout: lay });
+    this.footStage = stage;
+    this.footCfg = { waves: F.waves, time: F.time || 45, waveBonus: F.waveBonus || 15, footMsg: F.msg };
+    this.hud.center(F.title || '¡BÁJATE!', 'go');
+    this.state = 'dismount'; this.dismount = 1.6; setEngine(0, false);
+    for (const e of this.enemies) if (e.laser) e.laser.visible = false;
+    this.bullets.forEach(b => this.dyn.remove(b.mesh)); this.bullets = [];
+  }
+  endFoot() {
+    const M = this.mission, p = this.player;
+    // quitar la zona de combate: muebles, fichas y soldados
+    const extra = this.dyn.children.slice(this.footDynN);
+    for (const o of extra) if (o !== p.mesh && !(this.rivals || []).some(r => r.mesh === o)) this.dyn.remove(o);
+    this.colliders.length = this.footColN;
+    for (const s of this.soldiers) { if (s.laser) this.dyn.remove(s.laser); this.dyn.remove(s.mesh); }
+    this.soldiers = []; this.arenaCovers = []; this.arenaSpots = [];
+    this.bullets.forEach(b => this.dyn.remove(b.mesh)); this.bullets = [];
+    this.fpsCtl.stop(); this.fpsOn = false; input.fpsMode = false; this.footStage = null;
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.hud.mode('race'); this.hud.setPosVisible(true); this.hud.setObjective(M.objective); this.hud.warn('');
+    p.hp = p.maxHp; this.item = { kind: 'rocket', n: 2 };
+    this.hud.msg('¡DE VUELTA AL CARRITO! BLINDAJE AL 100% Y 2 COHETES', 'gate');
+    this.state = 'countdown'; this.countdown = 2.6; this.lastCount = 4;
+  }
+  finishSprint() {
+    const p = this.player, M = this.mission;
+    const ahead = this.rivals.filter(r => r.alive !== false && r.progress() > p.progress()).length;
+    const pl = this.sprintPlace = ahead + 1;
+    if (M.sprintTop && pl > M.sprintTop) { this.endMission(false, `LLEGASTE ${pl}º: ¡MUY TARDE!`, { place: pl, stars: 0 }); return; }
+    this.addScore([800, 500, 300][pl - 1] || 0, `¡LLEGASTE ${pl}º!`, 'gate');
+    if (M.foot) this.startFoot('end');
+    else this.endMission(true, `¡${pl}º LUGAR!`, { place: pl, stars: Math.max(0, 4 - pl) });
+  }
+  buildSprintGoal(at) {
+    const T = this.track, s = T.wrap(at * T.L), q = T.pointAt(s), t = T.tangentAt(s), y = T.heightAt(s);
+    const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
+    for (let i = 0; i < 16; i++) for (let j = 0; j < 4; j++) { g.fillStyle = (i + j) % 2 ? '#111' : '#f4f1e8'; g.fillRect(i * 16, j * 16, 16, 16); }
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const w = T.halfW * 2 + 3, grp = new THREE.Group();
+    const ban = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 4), new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 0.7 }));
+    ban.position.y = 6.5; grp.add(ban);
+    const pm = new THREE.MeshStandardMaterial({ color: 0xd8c9a8, roughness: 0.6 });
+    for (const sx of [-1, 1]) { const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 8, 8), pm); pole.position.set(sx * w / 2, 4, 0); pole.castShadow = true; grp.add(pole); }
+    const line = new THREE.Mesh(new THREE.PlaneGeometry(w - 3, 1.2), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 })); line.rotation.x = -Math.PI / 2; line.position.y = 0.06; grp.add(line);
+    grp.position.set(q.x, y, q.z); grp.rotation.y = Math.atan2(t.x, t.z);
+    this.dyn.add(grp);
+  }
   fmtTime(t) {
     t = Math.max(0, t);
     const m = Math.floor(t / 60), s = Math.floor(t % 60), c = Math.floor((t * 100) % 100);

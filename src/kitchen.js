@@ -209,6 +209,8 @@ export function footprint(obj, maxY = 1.6, cell = 0.6) {
 const _loader = new GLTFLoader(); _loader.setMeshoptDecoder(MeshoptDecoder);
 const _cache = {};
 export const getModel = (name) => _cache[name] || (_cache[name] = new Promise((res) => _loader.load(url(`models/${name}.glb`), (g) => res(g.scene), undefined, () => res(null))));
+const _gcache = {};
+export const getGltf = (path) => _gcache[path] || (_gcache[path] = new Promise((res) => _loader.load(url(path), (g) => res(g), undefined, () => res(null))));
 let _hdr = null;
 export function loadHdr(renderer) {
   return _hdr || (_hdr = new Promise((res) => new RGBELoader().load(url('tex/room_1k.hdr'), (t) => {

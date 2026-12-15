@@ -86,7 +86,7 @@ export class Vehicle {
     this.vel.set(nfx * fs + lx, 0, nfz * fs + lz);
     this.fwdSpeed = fs;
 
-    const ox = this.pos.x, oz = this.pos.z;
+    const ox = this.pos.x, oz = this.pos.z; this.prevX = ox; this.prevZ = oz;
     this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
     // Suelo y saltos
     const nn = this.track.nearest(this.pos, this.hint);
@@ -117,7 +117,7 @@ export class Vehicle {
         } else { this.pos.x = ox; this.pos.z = oz; this.vel.multiplyScalar(-0.3); }
         onEvent && onEvent('wall', this, Math.abs(fs));
       } else if (g < this.y - 0.06) {
-        this.air = true; this.vy = Math.min(14, this.climb);
+        this.air = true; this.vy = Math.min(10, this.climb * 0.85);
       } else {
         this.climb = dt > 0 ? Math.max(0, Math.min(16, (g - this.y) / dt)) : 0;
         this.y = g;
@@ -126,8 +126,8 @@ export class Vehicle {
     // Topes
     this.bumpCd -= dt;
     if (!this.air && this.bumpCd <= 0 && Math.abs(fs) > 4 && bumpHit(this.world, this.pos)) {
-      this.bumpCd = 0.18; this.air = true; this.vy = 3 + Math.abs(fs) * 0.12;
-      this.vel.multiplyScalar(0.78); this.heading += (Math.random() - 0.5) * 0.25;
+      this.bumpCd = 0.6; this.air = true; this.vy = 1.6 + Math.abs(fs) * 0.05; // un solo saltito por fila de topes (antes rebotaba en cada uno)
+      this.vel.multiplyScalar(0.86); this.heading += (Math.random() - 0.5) * 0.12;
       onEvent && onEvent('bump', this);
     }
     if (this.y < -5) this.y = 0;

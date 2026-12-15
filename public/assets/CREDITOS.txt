@@ -9,3 +9,5 @@ Taller (garaje): wood_table_worn, metal_plate, painted_brick (texturas) y adjust
 
 Niveles 4-6 (Escaleras, Baño, Sala): texturas wood_floor_worn, dirty_carpet, herringbone_parquet, fabric_pattern_07 y modelos Sofa_01, ArmChair_01, CoffeeTable_01, Television_01, Ottoman_01, throw_pillows_01, wooden_bookshelf_worn, vintage_grandfather_clock_01, side_table_01, side_table_tall_01, ceramic_vase_01, chess_set, gamepad, baseball_01, baseball_bat, football, boombox, portable_cassette_player, dartboard, alarm_clock_01, rubber_boots, ornate_mirror_01, modern_ceiling_lamp_01, wooden_bucket_01, wicker_basket_02, potted_plant_04, plunger, bleach_bottle, drain_cleaner, all_purpose_cleaner de Poly Haven, CC0.
 Gato (jefe del nivel 6): modelo generado con Meshy (image to 3D) a partir de una imagen de Nano Banana 3, hecho para este juego.
+
+Modelos generados para Rayones (uso propio): soldier.glb (soldadito animado) y rifle.glb (rifle de juguete), hechos con Meshy a partir de imagenes Nano Banana 3 originales.

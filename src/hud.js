@@ -71,6 +71,13 @@ export class HUD {
     setTimeout(() => d.remove(), 1600);
     while (this.msgBox.children.length > 4) this.msgBox.firstChild.remove();
   }
+  // de dónde vino el disparo (arco rojo alrededor de la mira)
+  hitDir(ang) {
+    let e = document.getElementById('hitdir');
+    if (!e) { e = document.createElement('div'); e.id = 'hitdir'; document.body.appendChild(e); }
+    const d = document.createElement('i'); d.style.transform = `rotate(${-ang}rad)`; e.appendChild(d);
+    setTimeout(() => d.remove(), 900);
+  }
   flash(color = 'rgba(255,40,20,0.35)') {
     const f = $('flash'); f.style.background = color; f.style.opacity = 1;
     clearTimeout(this._ft); this._ft = setTimeout(() => (f.style.opacity = 0), 80);

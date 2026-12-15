@@ -461,3 +461,7 @@ body[data-mode=fps] #hud-hp { right: calc(184px + env(safe-area-inset-right)); }
 #hud-hp.regen #hpbar { background: linear-gradient(90deg, #3ad16a, #9dff7a) !important; animation: regen .6s infinite alternate; }
 #hud-hp.regen span::after { content: ' · RECARGANDO'; color: #7dff8a; }
 @keyframes regen { from { filter: brightness(1); } to { filter: brightness(1.5); } }
+
+#hitdir { position: fixed; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; z-index: 30; }
+#hitdir i { position: absolute; left: -110px; top: -110px; width: 220px; height: 220px; border-radius: 50%; border-top: 10px solid rgba(255,40,20,.85); filter: blur(1px); animation: hitdir .9s ease-out forwards; }
+@keyframes hitdir { from { opacity: 1; } to { opacity: 0; } }
