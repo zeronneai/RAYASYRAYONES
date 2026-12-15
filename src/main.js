@@ -78,7 +78,7 @@ function openGarage() {
 }
 function renderGarage() {
   const id = vehIds[vehIdx], d = VEHICLES[id];
-  game.setShowcase(id);
+  game.setShowcase(id, vehIds, save.cars);
   const bars = statBars(d);
   $('g-stats').innerHTML = `<h3>${d.tag}</h3><div class="sub">${d.weapon}</div>` +
     Object.entries(bars).map(([k, v]) => `<div class="st"><span>${k}</span><span class="pips">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${i < v ? 'on' : ''}"></i>`).join('')}</span></div>`).join('') +
@@ -94,6 +94,7 @@ function renderGarage() {
 $('g-prev').onclick = () => { vehIdx = (vehIdx + vehIds.length - 1) % vehIds.length; renderGarage(); };
 $('g-next').onclick = () => { vehIdx = (vehIdx + 1) % vehIds.length; renderGarage(); };
 $('g-back').onclick = () => { game.hideShowcase(); show('menu'); };
+for (const k of ['g-custom', 'g-paint']) $(k).onclick = () => { const b = $(k), t = b.textContent; b.textContent = 'PRÓXIMAMENTE'; b.disabled = true; setTimeout(() => { b.textContent = t; b.disabled = false; }, 1400); };
 $('g-go').onclick = () => { if (!save.cars.includes(vehIds[vehIdx])) return; save.veh = vehIds[vehIdx]; persist(); openMissions(); };
 
 function openMissions() {

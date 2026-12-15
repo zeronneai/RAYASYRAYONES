@@ -408,3 +408,23 @@ body[data-mode=fps] #hud-hp { right: calc(184px + env(safe-area-inset-right)); }
   #menu { justify-content: flex-start; padding-top: 5vh; }
   #menu > :first-child { margin-top: 0; }
 }
+
+/* Garaje tipo taller: placas metálicas como la hoja */
+#garage { background: linear-gradient(180deg, rgba(8,6,4,.35), transparent 30%, transparent 70%, rgba(8,6,4,.55)); }
+#garage .chip, #g-stats, #g-names div, .g-btns button {
+  background: linear-gradient(180deg, rgba(70,72,76,.92), rgba(30,31,34,.92)) !important;
+  border: 2px solid #b9bcc2 !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 3px 10px rgba(0,0,0,.5);
+  color: #f2f2f0 !important; }
+#g-stats { border-radius: 8px; }
+#g-stats::before, #g-stats::after { content: ''; position: absolute; top: 6px; width: 7px; height: 7px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #eee, #666); }
+#g-stats::before { left: 6px; } #g-stats::after { right: 6px; }
+#g-names div { border-radius: 20px; }
+#g-names div.sel { background: linear-gradient(180deg, #f4f2ec, #c9c5bb) !important; color: #1a1a1a !important; }
+.g-btns { flex-wrap: wrap; align-items: center; }
+.g-btns button { border-radius: 22px; padding: 8px 26px; font-size: 18px; }
+.g-btns button.big { background: linear-gradient(180deg, #ffffff, #d9d5cc) !important; color: #1a1a1a !important; border-color: #fff !important; font-size: 22px; }
+.g-btns .gb-back { min-width: 0; padding: 8px 18px; font-size: 15px; opacity: .9; }
+@media (max-height: 520px) { .g-btns button { padding: 5px 14px; font-size: 13px; min-width: 0; } .g-btns button.big { font-size: 16px; } }
+#garage #g-names { position: absolute; left: 50%; transform: translateX(-50%); bottom: 78px; margin: 0; width: max-content; max-width: 96vw; }
+#garage .g-btns { position: absolute; left: 50%; transform: translateX(-50%); bottom: max(16px, env(safe-area-inset-bottom)); width: max-content; max-width: 98vw; flex-wrap: nowrap; }
+@media (max-height: 520px) { #garage #g-names { display: none; } #garage .g-btns { bottom: 8px; gap: 6px; } }

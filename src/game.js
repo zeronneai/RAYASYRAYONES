@@ -10,6 +10,7 @@ import { sfx, setEngine, setVacuum, initAudio } from './audio.js';
 import { FPS } from './fps.js';
 import { MISSIONS } from './missions.js';
 import { Post } from './post.js';
+import { buildWorkshop, setWorkshopCars } from './workshop.js';
 import { buildKitchenDecor } from './kitchen.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { settings, diff, SPEED, ASSIST, CAM } from './settings.js';
@@ -101,26 +102,19 @@ export class Game {
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
   }
 
-  // ---------- Vitrina del garage ----------
-  setShowcase(vehId) {
-    if (this.showcase) this.scene.remove(this.showcase);
-    const g = new THREE.Group();
-    const plate = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 2.9, 0.3, 40), plainMat(0x3a3530, 0.4, 0.3));
-    plate.position.y = 0.15; plate.receiveShadow = true; g.add(plate);
-    const m = VEHICLES[vehId].build(); m.group.position.y = 0.3; m.group.scale.setScalar(1.6);
-    g.add(m.group); g.userData.car = m.group;
-    g.position.set(55, 0, -92);
-    this.scene.add(g); this.showcase = g;
+  // ---------- Garaje: taller con tornamesa ----------
+  setShowcase(vehId, ids, owned) {
+    if (!this.workshop) this.workshop = buildWorkshop(this.scene);
+    const ws = this.workshop; ws.group.visible = true;
+    ids = ids || [vehId]; owned = owned || ids;
+    const builds = ids.map(id => VEHICLES[id].build());
+    const dark = this._dark || (this._dark = new THREE.MeshStandardMaterial({ color: 0x151310, roughness: 0.9 }));
+    setWorkshopCars(ws, builds, ids.indexOf(vehId), ids.map(id => !owned.includes(id)), dark);
+    this.showcase = ws.group; ws.group.userData.car = ws.cars[ids.indexOf(vehId)];
+    // la cocina no se ve desde el taller: apagar sombras del sol lejos
   }
-  dimShowcase(on) {
-    if (!this.showcase) return;
-    this.showcase.userData.car.traverse(o => {
-      if (!o.isMesh) return;
-      if (!o.userData.mat0) o.userData.mat0 = o.material;
-      o.material = on ? (this._dark || (this._dark = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 }))) : o.userData.mat0;
-    });
-  }
-  hideShowcase() { if (this.showcase) { this.scene.remove(this.showcase); this.showcase = null; } }
+  dimShowcase() {}
+  hideShowcase() { if (this.workshop) this.workshop.group.visible = false; this.showcase = null; }
 
   // ---------- Misiones ----------
   start(missionId, vehId) {
@@ -641,13 +635,14 @@ export class Game {
   }
 
   updateMenuCamera(dt) {
-    if (this.state === 'garage' && this.showcase) {
-      const c = this.showcase.position;
-      this.showcase.userData.car.rotation.y += dt * 0.6;
-      const a = Math.sin(this.t * 0.25) * 0.5;
-      this.camera.position.set(c.x + Math.sin(a) * 8, 3.6, c.z - Math.cos(a) * 8);
-      this.camera.lookAt(c.x, 1.2, c.z);
-      this.camera.fov = 45; this.camera.updateProjectionMatrix();
+    if (this.state === 'garage' && this.workshop && this.showcase) {
+      const ws = this.workshop, c = ws.group.position;
+      ws.turn.rotation.y += (ws.target - ws.turn.rotation.y) * Math.min(1, dt * 4);
+      const sw = Math.sin(this.t * 0.3) * 1.2, asp = this.camera.aspect;
+      const back = asp < 1.2 ? 40 : 25; // en vertical alejarse para que quepan
+      this.camera.position.set(c.x + sw, c.y + 11, c.z + back);
+      this.camera.lookAt(c.x + sw * 0.3, c.y + 1.2, c.z + 1);
+      this.camera.fov = 42; this.camera.updateProjectionMatrix();
       return;
     }
     const a = this.t * 0.05;

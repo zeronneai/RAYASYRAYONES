@@ -4,3 +4,5 @@ plastic_broom, potted_plant_01, potted_plant_02, jug_01, wooden_cutting_board, l
 rubber_duck_toy, pot_enamel_01, vintage_electric_kettle, wall_clock, wicker_basket_01, plastic_bottle_gallon,
 wooden_spoon, yellow_onion, multi_cleaner_bottle, painted_wooden_cabinet, painted_wooden_shelves, plastic_crate_01, wooden_bowl_01.
 Texturas: interior_tiles, painted_plaster_wall, marble_01. HDRI: small_empty_room_1.
+
+Taller (garaje): wood_table_worn, metal_plate, painted_brick (texturas) y adjustable_wrench, combination_wrench, cross_pein_hammer, screwdriver, pliers, pipe_wrench, ratchet_wrench, rusted_hacksaw, metal_toolbox, desk_lamp_arm_01, spray_paint_bottles, small_oil_can_01, tongue_groove_pliers (modelos) de Poly Haven, CC0.
