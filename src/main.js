@@ -93,6 +93,11 @@ function renderGarage() {
 }
 $('g-prev').onclick = () => { vehIdx = (vehIdx + vehIds.length - 1) % vehIds.length; renderGarage(); };
 $('g-next').onclick = () => { vehIdx = (vehIdx + 1) % vehIds.length; renderGarage(); };
+// deslizar el dedo sobre el garaje también cambia de carrito
+{ let sx = null, sy = 0;
+  $('garage').addEventListener('touchstart', (e) => { if (e.target.closest('button,#g-stats')) { sx = null; return; } sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+  $('garage').addEventListener('touchend', (e) => { if (sx === null) return; const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy; sx = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.3) { vehIdx = (vehIdx + (dx < 0 ? 1 : vehIds.length - 1)) % vehIds.length; renderGarage(); } }, { passive: true }); }
 $('g-back').onclick = () => { game.hideShowcase(); show('menu'); };
 for (const k of ['g-custom', 'g-paint']) $(k).onclick = () => { const b = $(k), t = b.textContent; b.textContent = 'PRÓXIMAMENTE'; b.disabled = true; setTimeout(() => { b.textContent = t; b.disabled = false; }, 1400); };
 $('g-go').onclick = () => { if (!save.cars.includes(vehIds[vehIdx])) return; save.veh = vehIds[vehIdx]; persist(); openMissions(); };

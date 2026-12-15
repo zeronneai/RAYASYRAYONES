@@ -42,5 +42,5 @@ export const COMING = [
 // Carrera en línea con amigos (mismas trampas que el Gran Premio)
 export function onlineMission(order) {
   const gp = MISSIONS[0];
-  return { ...gp, id: 'online', num: 1, online: true, order, rivals: 0, name: 'Carrera en línea', objective: 'GANA LA CARRERA', laps: 3 };
+  return { ...gp, id: 'online', num: 1, online: true, order, rivals: 0, dmgMul: 0.45, name: 'Carrera en línea', objective: 'GANA LA CARRERA', laps: 3 };
 }
