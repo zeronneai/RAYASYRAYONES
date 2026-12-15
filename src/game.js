@@ -1,0 +1,1004 @@
+import * as THREE from 'three';
+import { Track } from './track.js';
+import { buildKitchen, collide } from './world.js';
+import { Vehicle, VEHICLES } from './vehicle.js';
+import { buildWindup, buildSoldier, buildBookTower, buildTurret, buildTrap, buildPickup, buildGate, buildVacuum, buildCan, plainMat, toyMat } from './models.js';
+import { labelTex, toTex } from './textures.js';
+import { Particles } from './fx.js';
+import { input, pollInput } from './input.js';
+import { sfx, setEngine, setVacuum, initAudio } from './audio.js';
+import { FPS } from './fps.js';
+import { MISSIONS } from './missions.js';
+
+const V = THREE.Vector3;
+const tmpV = new V(), tmpV2 = new V();
+const wrapA = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const RIVALS = [['Cuerdas', '#c0392b'], ['Resorte', '#2d6cdf'], ['Llavecita', '#e0b020'], ['Tuerca', '#e8e8e8'], ['Muelle', '#7b3fa0']];
+const KMH = 3.2;
+
+export class Game {
+  constructor(canvas, hud, ui) {
+    this.hud = hud; this.ui = ui;
+    const mobile = matchMedia('(pointer: coarse)').matches;
+    this.mobile = mobile;
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: 'high-performance' });
+    r.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.5 : 2));
+    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    const scene = this.scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xcbb89a);
+    scene.fog = new THREE.Fog(0xcbb89a, 120, 330);
+    this.camera = new THREE.PerspectiveCamera(68, 1, 0.08, 700);
+    scene.add(this.camera);
+    // Luz: ventana cálida + ambiente de cocina
+    scene.add(new THREE.HemisphereLight(0xfff3dc, 0x6b5a45, 1.4));
+    const sun = this.sun = new THREE.DirectionalLight(0xffe2b0, 2.6);
+    sun.castShadow = true; sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
+    const sc = sun.shadow.camera; sc.left = -45; sc.right = 45; sc.top = 45; sc.bottom = -45; sc.near = 1; sc.far = 400;
+    sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
+    scene.add(sun, sun.target);
+    const lamp = new THREE.PointLight(0xffc98a, 600, 160, 1.6); lamp.position.set(-40, 70, 60); scene.add(lamp);
+
+    this.track = new Track(1.6);
+    this.track.buildMeshes(scene);
+    this.world = buildKitchen(scene, this.track);
+    this.staticColliders = this.world.colliders.slice();
+    this.fx = new Particles(scene);
+    this.fpsCtl = new FPS(this.camera);
+    this.dyn = null;
+    this.state = 'menu';
+    this.t = 0; this.shake = 0; this.camHeading = 0; this.camPos = new V(0, 40, -90);
+    this.showcase = null;
+    this.resize();
+    addEventListener('resize', () => this.resize());
+    this.bulletGeo = new THREE.BoxGeometry(0.09, 0.09, 1.1);
+    this.bulletMat = new THREE.MeshBasicMaterial({ color: 0xffe07a, toneMapped: false });
+    this.ebulletMat = new THREE.MeshBasicMaterial({ color: 0xff5a2a, toneMapped: false });
+    this.bandGeo = new THREE.TorusGeometry(0.35, 0.07, 6, 14);
+    this.bandMat = plainMat(0xe39a86, 0.7);
+    this.rocketGeo = new THREE.CylinderGeometry(0.12, 0.16, 0.9, 8); this.rocketGeo.rotateX(Math.PI / 2);
+    this.rocketMat = plainMat(0xd23a1a, 0.4);
+    this.laserMat = new THREE.MeshBasicMaterial({ color: 0xff2020, transparent: true, opacity: 0.6, toneMapped: false, depthWrite: false });
+    this.laserGeo = new THREE.CylinderGeometry(0.03, 0.03, 1, 6); this.laserGeo.translate(0, 0.5, 0);
+  }
+
+  resize() {
+    const w = innerWidth, h = innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+  }
+
+  // ---------- Vitrina del garage ----------
+  setShowcase(vehId) {
+    if (this.showcase) this.scene.remove(this.showcase);
+    const g = new THREE.Group();
+    const plate = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 2.9, 0.3, 40), plainMat(0x3a3530, 0.4, 0.3));
+    plate.position.y = 0.15; plate.receiveShadow = true; g.add(plate);
+    const m = VEHICLES[vehId].build(); m.group.position.y = 0.3; m.group.scale.setScalar(1.6);
+    g.add(m.group); g.userData.car = m.group;
+    g.position.set(55, 0, -92);
+    this.scene.add(g); this.showcase = g;
+  }
+  hideShowcase() { if (this.showcase) { this.scene.remove(this.showcase); this.showcase = null; } }
+
+  // ---------- Misiones ----------
+  start(missionId, vehId) {
+    initAudio();
+    this.clear();
+    document.querySelectorAll('.screen').forEach(e => e.classList.add('hidden'));
+    this.hideShowcase();
+    const M = this.mission = MISSIONS.find(m => m.id === missionId);
+    this.vehId = vehId;
+    const dyn = this.dyn = new THREE.Group(); this.scene.add(dyn);
+    this.colliders = this.staticColliders.slice();
+    this.rivals = []; this.enemies = []; this.bullets = []; this.pickups = []; this.gates = []; this.soldiers = []; this.lasers = [];
+    this.score = 0; this.derribos = 0; this.rockets = 1; this.finishOrder = []; this.time = 0;
+    this.vacuum = null; this.fpsOn = false; this.result = null; this.resetCd = 0;
+
+    const def = VEHICLES[vehId];
+    const model = def.build();
+    dyn.add(model.group);
+    model.group.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    const p = this.player = new Vehicle(def, model, this.track, this.world);
+    p.isPlayer = true;
+    const L = this.track.L;
+
+    if (M.type === 'race' || M.type === 'vacuum') {
+      const n = M.rivals;
+      const slots = [];
+      for (let i = 0; i <= n; i++) slots.push([-(Math.floor(i / 2) * 4.5 + 6), (i % 2 ? -1.8 : 1.8)]);
+      const ps = M.type === 'vacuum' ? 0 : Math.min(n, 3);
+      p.place(L + slots[ps][0], slots[ps][1]);
+      let k = 0;
+      for (let i = 0; i <= n; i++) {
+        if (i === ps) continue;
+        const [name, col] = RIVALS[k++ % RIVALS.length];
+        const rd = { ...VEHICLES.windup, name, top: 32 + Math.random() * 2, accel: 25, grip: 6.2, handling: 2.7, hp: 60 };
+        const rm = buildWindup(col, false);
+        dyn.add(rm.group);
+        const r = new Vehicle(rd, rm, this.track, this.world);
+        r.baseTop = rd.top; r.name = name; r.color = col; r.laneOff = (Math.random() - 0.5) * 3; r.laneT = 0; r.skill = 0.95 + Math.random() * 0.07; r.lastHit = -99;
+        r.place(L + slots[i][0], slots[i][1]);
+        r.lap = -1; this.rivals.push(r);
+      }
+      p.lap = -1;
+      this.spawnHazards(M);
+      if (M.type === 'vacuum') this.spawnVacuum();
+    } else if (M.type === 'assault') {
+      p.place(L - 4, 0); p.lap = -1;
+      this.spawnHazards(M);
+      this.spawnGates();
+      this.buildArena();
+      this.timeLeft = M.startTime;
+    }
+    this.camHeading = p.heading;
+    this.camPos.copy(p.pos).add(new V(-Math.sin(p.heading) * 7, 3, -Math.cos(p.heading) * 7));
+    this.hud.show(true);
+    this.hud.mode(M.type === 'assault' ? 'assault' : 'race');
+    this.hud.setPosVisible(M.type !== 'assault');
+    this.hud.setVacuum(null);
+    this.hud.setObjective(M.objective);
+    this.state = 'countdown'; this.countdown = 3.6; this.lastCount = 4;
+    this.updateHud();
+  }
+
+  clear() {
+    if (this.dyn) { this.scene.remove(this.dyn); this.dyn = null; }
+    if (this.fpsOn) { this.fpsCtl.stop(); this.fpsOn = false; }
+    if (document.pointerLockElement) document.exitPointerLock();
+    setEngine(0, false); setVacuum(0);
+  }
+
+  // Francotiradores, torretas, ratoneras y cajas
+  spawnHazards(M) {
+    const L = this.track.L, hw = this.track.halfW;
+    const clearSpot = (pos, r) => {
+      if (Math.abs(pos.x) > 112 || Math.abs(pos.z) > 112) return false;
+      for (const c of this.colliders) {
+        if (c.type === 'circle') { if (Math.hypot(pos.x - c.x, pos.z - c.z) < c.r + r + 1) return false; }
+        else if (Math.abs(pos.x - c.x) < c.hw + r + 1 && Math.abs(pos.z - c.z) < c.hd + r + 1) return false;
+      }
+      const n = this.track.nearest(pos);
+      return Math.abs(n.lat) > hw + r + 1;
+    };
+    const side = (u, sgn, off, r) => {
+      for (const sg of [sgn, -sgn]) for (const o of [off, off + 3, off + 6]) {
+        const pos = this.track.pointAt(u * L, sg * o);
+        if (clearSpot(pos, r)) return pos;
+      }
+      return null;
+    };
+    if (M.snipers) for (const [u, s] of M.snipers) {
+      const pos = side(u, s, hw + 6.5, 2.3); if (!pos) continue;
+      const tower = buildBookTower(3.5 + Math.random() * 2, (u * 100) | 0);
+      tower.position.copy(pos); this.dyn.add(tower);
+      const sol = buildSoldier('#4f6b33'); sol.scale.setScalar(1.6); sol.position.set(pos.x, tower.userData.top, pos.z); this.dyn.add(sol);
+      const col = { type: 'circle', x: pos.x, z: pos.z, r: 2.2 }; this.colliders.push(col);
+      this.enemies.push({ kind: 'sniper', mesh: sol, tower, pos: new V(pos.x, tower.userData.top + 1, pos.z), r: 1.1, hp: 25, alive: true, cd: 2 + Math.random() * 3, aim: 0, laser: null, pts: 150 });
+    }
+    if (M.turrets) for (const [u, s] of M.turrets) {
+      const pos = side(u, s, hw + 4.5, 1.6); if (!pos) continue;
+      const t = buildTurret(); t.group.position.copy(pos); this.dyn.add(t.group);
+      this.colliders.push({ type: 'circle', x: pos.x, z: pos.z, r: 1.3 });
+      this.enemies.push({ kind: 'turret', mesh: t.group, head: t.head, pos: new V(pos.x, 1.6, pos.z), r: 1.3, hp: 45, alive: true, cd: 1 + Math.random() * 2, pts: 200 });
+    }
+    if (M.traps) for (const [u, lat] of M.traps) {
+      if (this.track.heightAt(u * L) > 0) continue;
+      const pos = this.track.pointAt(u * L, lat);
+      const t = buildTrap(); t.group.position.copy(pos); t.group.rotation.y = Math.atan2(this.track.tangentAt(u * L).x, this.track.tangentAt(u * L).z) + Math.PI;
+      this.dyn.add(t.group);
+      this.enemies.push({ kind: 'trap', mesh: t.group, bar: t.bar, pos: new V(pos.x, 0.4, pos.z), r: 1.3, hp: 1, alive: true, armed: true, timer: 0, pts: 50 });
+    }
+    const kinds = ['rocket', 'repair', 'turbo'];
+    if (M.pickups) M.pickups.forEach((u, j) => {
+      [-2.4, 0, 2.4].forEach((lat, k) => {
+        const s = u * L;
+        const pos = this.track.pointAt(s, lat); pos.y = this.track.heightAt(s) + 1;
+        const kind = kinds[(j + k) % 3];
+        const m = buildPickup(kind); m.position.copy(pos); this.dyn.add(m);
+        this.pickups.push({ kind, mesh: m, pos, timer: 0 });
+      });
+    });
+  }
+
+  spawnVacuum() {
+    const v = buildVacuum();
+    v.group.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    this.dyn.add(v.group);
+    this.vacuum = { mesh: v.group, brush: v.brush, prog: -60, speed: 0, active: false, delay: 1.5 };
+  }
+
+  spawnGates() {
+    const pts = this.mission.gates;
+    let prev = this.player.pos.clone();
+    pts.forEach(([x, z], i) => {
+      const g = buildGate();
+      const pos = new V(x, 0, z);
+      g.position.copy(pos);
+      const next = pts[i + 1] ? new V(pts[i + 1][0], 0, pts[i + 1][1]) : pos.clone().add(pos.clone().sub(prev));
+      const dir = next.clone().sub(prev);
+      g.rotation.y = Math.atan2(dir.x, dir.z);
+      this.dyn.add(g);
+      this.gates.push({ mesh: g, pos, done: false });
+      prev = pos;
+    });
+    this.gateIdx = 0; this.refreshGates();
+  }
+  refreshGates() {
+    this.gates.forEach((g, i) => {
+      g.mesh.visible = !g.done && i <= this.gateIdx + 1;
+      g.mesh.userData.beam.visible = i === this.gateIdx;
+      g.mesh.userData.ribbon.material.emissiveIntensity = i === this.gateIdx ? 0.9 : 0.1;
+    });
+  }
+
+  // Arena de la alacena para la fase a pie
+  buildArena() {
+    const C = new V(86, 0, -86), H = 15;
+    this.arena = { C, x0: C.x - H, x1: C.x + H, z0: C.z - H, z1: C.z + H };
+    const covers = [];
+    const far = new V(1, 0, -1).normalize(), perp = new V(1, 0, 1).normalize();
+    const add = (mesh, x, z, hw, hd) => {
+      mesh.position.x += C.x + x; mesh.position.z += C.z + z;
+      mesh.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      this.dyn.add(mesh); covers.push(mesh);
+      const col = { type: 'box', x: C.x + x, z: C.z + z, hw, hd };
+      this.colliders.push(col);
+      return col;
+    };
+    const books = (x, z, h, seed) => { const t = buildBookTower(h, seed); add(t, x, z, 1.8, 1.3); return { x, z, r: 2.2 }; };
+    const can = (x, z) => { const c = buildCan(Math.random() < 0.5 ? '#c0322b' : '#e0a020'); add(c, x, z, 1.4, 1.4); return { x, z, r: 1.9 }; };
+    const cereal = (x, z, lying, k) => {
+      const lt = toTex(labelTex(k ? '#f2d23a' : '#c0261f', k ? '#c0261f' : '#f2d23a', k ? 'CRUNCHO' : 'BOLITAS', 'familiar'));
+      const mats = [0, 1, 2, 3].map(() => plainMat(k ? 0xf2d23a : 0xc0261f, 0.6)).concat([new THREE.MeshStandardMaterial({ map: lt }), new THREE.MeshStandardMaterial({ map: lt })]);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(7, 11, 2.5), mats);
+      if (lying) { m.rotation.x = -Math.PI / 2; m.position.y = 1.25; } else m.position.y = 5.5;
+      add(m, x, z, 3.5, lying ? 5.5 : 1.25);
+      return { x, z, r: lying ? 4 : 3.6 };
+    };
+    const spots = [books(-6, -1, 2.6, 3), cereal(4, -5, true, 0), can(-1, 5), can(8, 3), books(-3, 10, 3.2, 7), cereal(9, 10, false, 1), books(-10, -9, 2.2, 11), can(2, -12)];
+    // borde de fichas de dominó
+    const dm = plainMat(0xf3eee2, 0.4);
+    for (let i = -H; i <= H; i += 2.2) for (const [x, z] of [[i, -H - 1], [H + 1, i], [i, H + 1], [-H - 1, i]]) {
+      if (x < -H + 6 && z > H - 6) continue; // entrada
+      const d = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.4, 0.5), dm);
+      d.position.set(C.x + x, 1.2, C.z + z); d.rotation.y = Math.abs(z) > H ? 0 : Math.PI / 2; d.castShadow = true; this.dyn.add(d);
+    }
+    this.arenaCovers = covers;
+    this.arenaSpots = spots.map(s => ({ ...s, x: s.x + C.x, z: s.z + C.z, far, perp }));
+  }
+
+  startFps() {
+    const a = this.arena;
+    this.fpsOn = true;
+    this.hud.mode('fps');
+    this.fpsCtl.start(new V(a.x0 + 2.5, 0, a.z1 - 2.5), Math.atan2(-1, 1) + Math.PI);
+    const start = new V(a.x0 + 2.5, 0, a.z1 - 2.5);
+    this.fpsCtl.yaw = Math.atan2(-(a.C.x - start.x), -(a.C.z - start.z));
+    this.timeLeft = this.mission.fpsTime;
+    this.soldiers = [];
+    this.arenaSpots.forEach((s, i) => {
+      const far = s.far, perp = s.perp;
+      const hide = new V(s.x + far.x * s.r, 0, s.z + far.z * s.r);
+      const sg = i % 2 ? 1 : -1;
+      const peek = hide.clone().addScaledVector(perp, sg * (s.r + 0.6)).addScaledVector(far, -s.r * 0.6);
+      this.addSoldier(hide, peek, false);
+    });
+    this.rushTimer = 6; this.rushers = this.mission.rushers;
+    this.fpsTotal = this.soldiers.length + this.rushers;
+    this.hud.msg('¡A PIE! LIMPIA LA ALACENA', 'big');
+    this.hud.setObjective('ELIMINA A TODOS LOS SOLDADOS');
+    if (!input.touch && !this.mobile) this.renderer.domElement.requestPointerLock?.();
+  }
+  addSoldier(hide, peek, rusher) {
+    const m = buildSoldier('#b39b6b', rusher ? 'run' : 'stand'); m.scale.setScalar(1.45);
+    m.position.copy(hide); this.dyn.add(m);
+    m.traverse(o => { o.userData.soldier = true; });
+    const s = { mesh: m, hide, peek, rusher, hp: 40, alive: true, state: 'hide', t: 1 + Math.random() * 3, laser: null };
+    m.userData.ref = s;
+    this.soldiers.push(s);
+    return s;
+  }
+
+  // ---------- Disparos ----------
+  fireBullet(from, dir, speed, dmg, owner, kind = 'bullet', extra = {}) {
+    let mesh;
+    if (kind === 'band') { mesh = new THREE.Mesh(this.bandGeo, this.bandMat); }
+    else if (kind === 'rocket') { mesh = new THREE.Mesh(this.rocketGeo, this.rocketMat); }
+    else { mesh = new THREE.Mesh(this.bulletGeo, owner === 'player' ? this.bulletMat : this.ebulletMat); if (kind === 'shell') mesh.scale.set(2.5, 2.5, 0.8); }
+    mesh.position.copy(from);
+    mesh.lookAt(tmpV.copy(from).add(dir));
+    this.dyn.add(mesh);
+    this.bullets.push({ mesh, pos: from.clone(), vel: dir.clone().multiplyScalar(speed), life: 2.2, dmg, owner, kind, ...extra });
+  }
+
+  pickTarget(origin, fwdX, fwdZ, maxD = 48, minCos = 0.8) {
+    let best = null, bs = Infinity;
+    const test = (pos, obj) => {
+      const dx = pos.x - origin.x, dz = pos.z - origin.z, d = Math.hypot(dx, dz);
+      if (d > maxD || d < 0.5) return;
+      const c = (dx * fwdX + dz * fwdZ) / d;
+      if (c < minCos) return;
+      const sc = d * (2.2 - c);
+      if (sc < bs) { bs = sc; best = obj; }
+    };
+    for (const r of this.rivals) if (r.alive !== false && r.wrecked <= 0) test(r.pos, { pos: r.pos, y: r.y + 0.6, vel: r.vel, ref: r });
+    for (const e of this.enemies) if (e.alive && !(e.kind === 'trap' && !e.armed)) test(e.pos, { pos: e.pos, y: e.pos.y, vel: null, ref: e });
+    return best;
+  }
+
+  playerFire(dt) {
+    const p = this.player, d = p.def;
+    const fx = Math.sin(p.heading), fz = Math.cos(p.heading);
+    const target = this.pickTarget(p.pos, fx, fz);
+    const muzzle = new V();
+    p.model.tip.getWorldPosition(muzzle);
+    let dir;
+    if (target) {
+      const tp = tmpV2.set(target.pos.x, target.y, target.pos.z);
+      const tt = tp.distanceTo(muzzle) / d.bulletSpeed;
+      if (target.vel) tp.addScaledVector(target.vel, tt);
+      dir = tp.sub(muzzle).normalize();
+    } else dir = new V(fx, 0.01, fz);
+    // girar el arma hacia el objetivo
+    const local = wrapA(Math.atan2(dir.x, dir.z) - p.heading);
+    p.model.gun.rotation.y += (local - p.model.gun.rotation.y) * Math.min(1, dt * 20);
+    if (input.fire && p.fireCd <= 0 && p.wrecked <= 0) {
+      p.fireCd = 1 / d.fireRate;
+      const n = d.name === 'Coloso Hot Rod' ? 4 : 1;
+      for (let i = 0; i < n; i++) {
+        const sp = d.spread + (n > 1 ? 0.06 : 0);
+        const dd = dir.clone().add(new V((Math.random() - 0.5) * sp, (Math.random() - 0.5) * sp * 0.5, (Math.random() - 0.5) * sp)).normalize();
+        this.fireBullet(muzzle, dd, d.bulletSpeed + Math.max(0, p.speed), d.dmg, 'player', d.splash ? 'shell' : 'bullet', { splash: d.splash });
+      }
+      this.fx.spawn(muzzle, 4, 0xffd27a, 4, 0.08, 0.12, 0, 0.3);
+      sfx(d.splash ? 'cannon' : 'shot');
+      if (d.splash) this.shake = Math.max(this.shake, 0.25);
+    }
+    if (input.rocket && this.rockets > 0 && p.wrecked <= 0) {
+      this.rockets--;
+      const t2 = this.pickTarget(p.pos, fx, fz, 80, 0.5);
+      const from = p.pos.clone().setY(p.y + 1.2);
+      this.fireBullet(from, new V(fx, 0.05, fz), 50 + Math.max(0, p.speed), 80, 'player', 'rocket', { target: t2 && t2.ref, splash: 4.5, life: 3 });
+      sfx('rocket');
+    }
+  }
+
+  // ---------- Daño ----------
+  damageVehicle(v, dmg, byPlayer) {
+    if (v.wrecked > 0 || dmg <= 0) return;
+    v.hp -= dmg;
+    if (v.isPlayer) {
+      this.hud.flash(); this.shake = Math.max(this.shake, 0.35); sfx('hurt');
+    } else if (byPlayer) { v.lastHit = this.time; sfx('hit'); }
+    if (v.hp <= 0) this.wreck(v, byPlayer);
+  }
+  wreck(v, byPlayer) {
+    v.hp = 0; v.wrecked = 2.2; v.vel.multiplyScalar(0.3);
+    this.fx.boom(new V(v.pos.x, v.y + 0.6, v.pos.z), 1);
+    sfx('boom'); this.shake = Math.max(this.shake, v.isPlayer ? 0.8 : 0.4);
+    if (v.isPlayer) { this.hud.center('¡DESTRUIDO!', 'bad'); }
+    else if (byPlayer || this.time - v.lastHit < 3) {
+      this.derribos++; this.addScore(300, 'DERRIBO +300', 'derribo'); sfx('derribo');
+      this.player.turbo = Math.min(1, this.player.turbo + 0.3);
+    }
+  }
+  addScore(n, text, cls = '') { this.score += n; if (text) this.hud.msg(text, cls); }
+
+  killEnemy(e) {
+    e.alive = false;
+    this.fx.boom(e.pos.clone(), e.kind === 'trap' ? 0.4 : 0.8);
+    if (e.kind === 'trap') { this.snapTrap(e, null); this.addScore(e.pts, 'RATONERA DESARMADA +50'); return; }
+    sfx('boom');
+    if (e.laser) { e.laser.visible = false; }
+    if (e.kind === 'sniper') { e.mesh.rotation.x = -1.4; e.mesh.position.y -= 0.3; this.addScore(e.pts, 'FRANCOTIRADOR ABATIDO +150', 'derribo'); }
+    if (e.kind === 'turret') { e.head.rotation.x = 0.9; this.addScore(e.pts, 'TORRETA DESTRUIDA +200', 'derribo'); }
+  }
+  snapTrap(e, v) {
+    e.armed = false; e.timer = 7; e.bar.rotation.x = 0; sfx('snap');
+    e.bar.rotation.x = -Math.PI * 0.95;
+    if (v) {
+      v.stun = 1.0; v.spin = 0.7; v.air = true; v.vy = 7; v.vel.multiplyScalar(0.35);
+      this.damageVehicle(v, 18, false);
+      if (v.isPlayer) this.hud.msg('¡RATONERA!', 'bad');
+    }
+  }
+
+  // ---------- Bucle ----------
+  update(dt) {
+    this.t += dt;
+    pollInput();
+    if (input.pause && (this.state === 'playing' || this.state === 'countdown' || this.state === 'paused')) {
+      this.ui.togglePause();
+    }
+    if (this.state === 'menu' || this.state === 'garage' || this.state === 'missions') {
+      this.updateMenuCamera(dt);
+    } else if (this.state === 'countdown') {
+      this.countdown -= dt;
+      const c = Math.ceil(this.countdown - 0.6);
+      if (c !== this.lastCount && c >= 0) {
+        this.lastCount = c;
+        if (c > 0) { this.hud.center(String(c), 'count'); sfx('count'); }
+        else { this.hud.center('¡YA!', 'go'); sfx('go'); }
+      }
+      if (this.countdown <= 0.6) this.state = 'playing';
+      this.syncAll(dt);
+      this.updateChaseCam(dt);
+    } else if (this.state === 'playing') {
+      this.time += dt;
+      if (this.fpsOn) this.updateFps(dt); else this.updateDriving(dt);
+    } else if (this.state === 'dismount') {
+      this.dismount -= dt;
+      const p = this.player;
+      p.update(dt, { steer: 0, throttle: -1, turbo: false });
+      const a = this.arena;
+      const k = 1 - Math.max(0, this.dismount) / 1.6;
+      const target = new V(a.x0 + 2.5, 1.15, a.z1 - 2.5);
+      this.camera.position.lerp(target, Math.min(1, dt * 3 * (0.3 + k)));
+      this.camera.lookAt(a.C.x, 1 + (1 - k) * 2, a.C.z);
+      if (this.dismount <= 0) { this.state = 'playing'; this.startFps(); }
+    } else if (this.state === 'finished') {
+      this.finishTimer -= dt;
+      this.syncAll(dt, true);
+      if (!this.fpsOn) this.updateChaseCam(dt);
+      if (this.finishTimer <= 0) { this.state = 'results'; this.ui.showResults(this.result); }
+    }
+    this.fx.update(dt);
+    // luz/sombra sigue a la acción
+    const focus = this.fpsOn ? this.fpsCtl.pos : (this.player && this.dyn ? this.player.pos : (this.showcase ? this.showcase.position : new V()));
+    this.sun.position.set(focus.x + 90, 110, focus.z - 30);
+    this.sun.target.position.set(focus.x, 0, focus.z);
+    if (!this.noRender) this.renderer.render(this.scene, this.camera);
+  }
+
+  updateMenuCamera(dt) {
+    if (this.state === 'garage' && this.showcase) {
+      const c = this.showcase.position;
+      this.showcase.userData.car.rotation.y += dt * 0.6;
+      const a = Math.sin(this.t * 0.25) * 0.5;
+      this.camera.position.set(c.x + Math.sin(a) * 8, 3.6, c.z - Math.cos(a) * 8);
+      this.camera.lookAt(c.x, 1.2, c.z);
+      this.camera.fov = 45; this.camera.updateProjectionMatrix();
+      return;
+    }
+    const a = this.t * 0.05;
+    this.camera.position.set(Math.sin(a) * 95, 34, Math.cos(a) * 95);
+    this.camera.lookAt(0, 6, 0);
+    this.camera.fov = 60; this.camera.updateProjectionMatrix();
+  }
+
+  syncAll(dt, coast = false) {
+    const p = this.player;
+    if (coast) {
+      if (!this.fpsOn) p.update(dt, { steer: 0, throttle: this.result && this.result.win ? 0.4 : -1, turbo: false });
+    } else p.syncMesh(dt);
+    for (const r of this.rivals) if (r.alive !== false) {
+      if (coast) this.aiDrive(r, dt); else r.syncMesh(dt);
+    }
+    this.animateProps(dt);
+  }
+
+  animateProps(dt) {
+    for (const pk of this.pickups) { pk.mesh.rotation.y += dt * 2; pk.mesh.position.y = pk.pos.y + Math.sin(this.t * 3 + pk.pos.x) * 0.2; }
+    if (this.vacuum) this.vacuum.brush.rotation.x += dt * 25;
+    for (const g of this.gates) if (g.mesh.visible) g.mesh.userData.beam.rotation.y += dt;
+  }
+
+  aiDrive(r, dt) {
+    const p = this.player, tr = this.track;
+    if (r.wrecked > 0) {
+      r.wrecked -= dt; r.syncMesh(dt);
+      if (r.wrecked <= 0) { const lap = r.lap, half = r.half; r.place(r.near.s - 3, 0); r.lap = lap; r.half = half; r.hp = r.maxHp; r.mesh.rotation.z = 0; }
+      return;
+    }
+    r.laneT -= dt;
+    if (r.laneT <= 0) { r.laneT = 1.5 + Math.random() * 2.5; r.laneOff = (Math.random() - 0.5) * 4.4; }
+    let lane = r.laneOff;
+    const dist = r.pos.distanceTo(p.pos);
+    const dprog = p.progress() - r.progress();
+    // La Pandilla de Cuerda: cierra el paso y embiste
+    if (dist < 10 && p.wrecked <= 0 && !this.fpsOn) {
+      if (dprog < 0 && dprog > -10) lane = clamp(p.near.lat, -2.6, 2.6); // bloquea al que viene detrás
+      else if (Math.abs(dprog) < 3) lane = p.near.lat + (p.near.lat > r.near.lat ? 1.2 : -1.2) * 0; // embiste de lado
+    }
+    const look = r.near.s + 7 + Math.max(0, r.speed) * 0.35;
+    const tp = tr.pointAt(look, lane, tmpV);
+    if (dist < 4 && Math.abs(dprog) < 2.5 && p.wrecked <= 0 && !this.fpsOn) tp.copy(p.pos);
+    const des = Math.atan2(tp.x - r.pos.x, tp.z - r.pos.z);
+    const diff = wrapA(des - r.heading);
+    const rubber = clamp(1 + dprog / 260, 0.84, 1.2);
+    r.def.top = r.baseTop * r.skill * rubber;
+    const ctl = { steer: clamp(-diff * 2.6, -1, 1), throttle: Math.abs(diff) > 0.8 ? 0.4 : 1, turbo: dprog > 40 && Math.random() < 0.02 };
+    r.update(dt, ctl, (ev, v, x) => this.vehicleEvent(ev, v, x));
+  }
+
+  vehicleEvent(ev, v, x) {
+    if (!v.isPlayer) {
+      if (ev === 'lap' && this.mission && v.lap >= this.mission.laps && !v.finished) { v.finished = true; this.finishOrder.push(v); }
+      return;
+    }
+    if (ev === 'bump') { sfx('bump'); this.shake = Math.max(this.shake, 0.3); }
+    if (ev === 'land') { sfx('land'); this.shake = Math.max(this.shake, Math.min(0.6, x * 0.03)); this.fx.spawn(new V(v.pos.x, 0.2, v.pos.z), 10, 0xb8a890, 5, 0.5, 0.25, -5, 0.5); }
+    if (ev === 'wall') { if (x > 8) { sfx('hit'); this.shake = Math.max(this.shake, 0.3); } }
+    if (ev === 'lap') this.onPlayerLap();
+  }
+
+  onPlayerLap() {
+    const M = this.mission;
+    if (!M.laps) return;
+    const p = this.player;
+    if (p.lap >= M.laps) { this.finishRace(); return; }
+    if (p.lap > 0) {
+      this.hud.center(p.lap === M.laps - 1 ? '¡ÚLTIMA VUELTA!' : `VUELTA ${p.lap + 1}`, 'go');
+    }
+  }
+
+  updateDriving(dt) {
+    const p = this.player, M = this.mission;
+    this.resetCd -= dt;
+    // Jugador
+    if (p.wrecked > 0) {
+      p.wrecked -= dt; p.syncMesh(dt);
+      if (p.wrecked <= 0) { const lap = p.lap, half = p.half; p.place(p.near.s - 2, 0); p.lap = lap; p.half = half; p.hp = p.maxHp * 0.7; p.mesh.rotation.z = 0; this.hud.msg('¡DE VUELTA A LA PISTA!'); }
+    } else {
+      if (input.reset && this.resetCd <= 0) { const lap = p.lap, half = p.half; p.place(p.near.s, 0); p.lap = lap; p.half = half; this.resetCd = 2; this.hud.msg('REAPARECES EN LA PISTA'); }
+      const wasTurbo = p.turboOn;
+      const ctl = this.autopilot ? this.autoCtl() : { steer: input.steer, throttle: input.throttle, turbo: input.turbo };
+      p.update(dt, ctl, (ev, v, x) => this.vehicleEvent(ev, v, x));
+      if (p.turboOn && !wasTurbo) sfx('turbo');
+      if (p.turboOn) this.fx.spawn(p.model.group.localToWorld(new V(0, 0.4, -1.1)), 2, 0x7ac8ff, 3, 0.25, 0.18, 0, 0.2);
+      if (p.surface === 'rug' && Math.abs(p.speed) > 8) this.fx.spawn(new V(p.pos.x, 0.2, p.pos.z), 1, 0x8a3030, 2, 0.4, 0.15, -3, 0.5);
+      if (p.surface === 'puddle' && Math.abs(p.speed) > 6) this.fx.spawn(new V(p.pos.x, 0.2, p.pos.z), 3, 0xbfe0f0, 5, 0.4, 0.12, -12, 1);
+    }
+    this.playerFire(dt);
+    if (this.state !== 'playing') return;
+    // Rivales
+    for (const r of this.rivals) if (r.alive !== false) this.aiDrive(r, dt);
+    this.carCollisions();
+    this.updateEnemies(dt);
+    this.updateBullets(dt);
+    this.updatePickups(dt);
+    this.animateProps(dt);
+    // Choques con objetos de la cocina
+    for (const v of [p, ...this.rivals]) {
+      if (v.alive === false || v.wrecked > 0) continue;
+      if (v.y > 3) continue;
+      const hit = collide(this.colliders, v.pos, v.radius);
+      if (hit) {
+        const vn = v.vel.x * hit.nx + v.vel.z * hit.nz;
+        if (vn < 0) { v.vel.x -= hit.nx * vn * 1.4; v.vel.z -= hit.nz * vn * 1.4; v.vel.multiplyScalar(0.75); }
+        if (vn < -14) { this.damageVehicle(v, (-vn - 14) * 1.2, false); if (v.isPlayer) { sfx('hit'); this.fx.spawn(new V(v.pos.x, v.y + 0.5, v.pos.z), 8, 0xffd27a, 6, 0.3, 0.1, -10); } }
+      }
+      v.pos.x = clamp(v.pos.x, -118, 118); v.pos.z = clamp(v.pos.z, -118, 118);
+    }
+    if (M.type === 'vacuum') this.updateVacuum(dt);
+    if (M.type === 'assault') this.updateAssault(dt);
+    this.updateChaseCam(dt);
+    setEngine(Math.min(1.3, Math.abs(p.speed) / p.def.top), p.wrecked <= 0);
+    this.updateHud();
+  }
+
+  // Piloto automático (solo para pruebas)
+  autoCtl() {
+    const p = this.player;
+    let tp;
+    const g = this.gates.length && this.gates[this.gateIdx];
+    if (g) tp = g.pos; else tp = this.track.pointAt(p.near.s + 8 + Math.max(0, p.speed) * 0.3, 0, new V());
+    const diff = wrapA(Math.atan2(tp.x - p.pos.x, tp.z - p.pos.z) - p.heading);
+    return { steer: clamp(-diff * 2.6, -1, 1), throttle: Math.abs(diff) > 1 ? 0.3 : 1, turbo: p.turbo > 0.6 };
+  }
+
+  carCollisions() {
+    const cars = [this.player, ...this.rivals].filter(c => c.alive !== false && c.wrecked <= 0);
+    for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {
+      const a = cars[i], b = cars[j];
+      const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz), rr = a.radius + b.radius;
+      if (d >= rr || d < 1e-4 || Math.abs(a.y - b.y) > 1) continue;
+      const nx = dx / d, nz = dz / d, pen = (rr - d) / 2;
+      a.pos.x -= nx * pen; a.pos.z -= nz * pen; b.pos.x += nx * pen; b.pos.z += nz * pen;
+      const rv = (b.vel.x - a.vel.x) * nx + (b.vel.z - a.vel.z) * nz;
+      if (rv < 0) {
+        const imp = -rv * 0.9;
+        a.vel.x -= nx * imp; a.vel.z -= nz * imp; b.vel.x += nx * imp; b.vel.z += nz * imp;
+        if (-rv > 6) {
+          const dmg = (-rv - 6) * 1.1;
+          const pl = a.isPlayer ? a : b.isPlayer ? b : null;
+          this.damageVehicle(a, dmg * (b.isPlayer ? 0.6 : 1), b.isPlayer);
+          this.damageVehicle(b, dmg * (a.isPlayer ? 0.6 : 1), a.isPlayer);
+          if (pl) { sfx('hit'); this.fx.spawn(new V(a.pos.x + nx, a.y + 0.6, a.pos.z + nz), 12, 0xffd27a, 7, 0.3, 0.1, -10); }
+        }
+      }
+    }
+  }
+
+  updateEnemies(dt) {
+    const p = this.player;
+    const tgt = this.fpsOn ? null : p;
+    for (const e of this.enemies) {
+      if (e.kind === 'trap') {
+        if (!e.armed) { e.timer -= dt; if (e.timer <= 0) { e.armed = true; e.alive = true; e.bar.rotation.x = 0; } continue; }
+        for (const v of [p, ...this.rivals]) {
+          if (v.alive === false || v.wrecked > 0 || v.y > 0.6) continue;
+          if (Math.hypot(v.pos.x - e.pos.x, v.pos.z - e.pos.z) < 1.4) { this.snapTrap(e, v); break; }
+        }
+        continue;
+      }
+      if (!e.alive || !tgt || p.wrecked > 0) { if (e.laser) e.laser.visible = false; continue; }
+      const dx = p.pos.x - e.pos.x, dz = p.pos.z - e.pos.z, d = Math.hypot(dx, dz);
+      if (e.kind === 'sniper') {
+        e.mesh.rotation.y = Math.atan2(dx, dz);
+        if (d > 55) { e.aim = 0; if (e.laser) e.laser.visible = false; continue; }
+        e.cd -= dt;
+        if (e.cd <= 0 && e.aim <= 0) { e.aim = 0.9; sfx('laser'); }
+        if (e.aim > 0) {
+          e.aim -= dt;
+          const lead = d / 75;
+          const tp = new V(p.pos.x + p.vel.x * lead, p.y + 0.6, p.pos.z + p.vel.z * lead);
+          this.setLaser(e, e.pos, tp);
+          if (e.aim <= 0) {
+            e.laser.visible = false; e.cd = 2.2 + Math.random() * 2;
+            const dir = tp.clone().sub(e.pos).normalize();
+            this.fireBullet(e.pos.clone(), dir, 75, 14, 'enemy');
+            sfx('shot');
+          }
+        }
+      } else if (e.kind === 'turret') {
+        const a = Math.atan2(dx, dz);
+        e.head.rotation.y += wrapA(a - e.head.rotation.y) * Math.min(1, dt * 4);
+        if (d > 40) continue;
+        e.cd -= dt;
+        if (e.cd <= 0) {
+          e.cd = 2.3;
+          const lead = d / 38;
+          const base = Math.atan2(p.pos.x + p.vel.x * lead - e.pos.x, p.pos.z + p.vel.z * lead - e.pos.z);
+          for (const off of [-0.12, 0, 0.12]) this.fireBullet(e.pos.clone(), new V(Math.sin(base + off), 0, Math.cos(base + off)), 38, 10, 'enemy', 'band');
+          sfx('band');
+        }
+      }
+    }
+  }
+  setLaser(e, from, to) {
+    if (!e.laser) { e.laser = new THREE.Mesh(this.laserGeo, this.laserMat); this.dyn.add(e.laser); }
+    const l = e.laser; l.visible = true;
+    const dir = tmpV.copy(to).sub(from); const len = dir.length();
+    l.position.copy(from); l.scale.set(1, len, 1);
+    l.quaternion.setFromUnitVectors(new V(0, 1, 0), dir.divideScalar(len));
+  }
+
+  updateBullets(dt) {
+    const p = this.player;
+    for (let i = this.bullets.length - 1; i >= 0; i--) {
+      const b = this.bullets[i];
+      b.life -= dt;
+      if (b.kind === 'rocket' && b.target) {
+        const t = b.target; const tp = t.pos; const ty = t.y !== undefined ? t.y + 0.6 : tp.y;
+        const want = tmpV.set(tp.x, ty, tp.z).sub(b.pos).normalize().multiplyScalar(b.vel.length());
+        b.vel.lerp(want, Math.min(1, dt * 3.5));
+        if ((t.alive === false) || (t.wrecked > 0)) b.target = null;
+        this.fx.spawn(b.pos, 2, 0xffaa40, 1.5, 0.35, 0.25, 1, 0.3);
+      }
+      if (b.kind === 'band') b.mesh.rotation.z += dt * 12;
+      b.pos.addScaledVector(b.vel, dt);
+      b.mesh.position.copy(b.pos);
+      if (b.kind !== 'band') b.mesh.lookAt(tmpV.copy(b.pos).add(b.vel));
+      let dead = b.life <= 0 || b.pos.y < 0;
+      if (!dead && b.owner === 'player') {
+        for (const r of this.rivals) {
+          if (r.alive === false || r.wrecked > 0) continue;
+          if (Math.hypot(b.pos.x - r.pos.x, b.pos.z - r.pos.z) < 1.2 && Math.abs(b.pos.y - (r.y + 0.6)) < 1.2) {
+            this.damageVehicle(r, b.dmg, true); dead = true;
+            this.fx.spawn(b.pos, 6, 0xfff0a0, 5, 0.2, 0.1, -10); break;
+          }
+        }
+        if (!dead) for (const e of this.enemies) {
+          if (!e.alive || (e.kind === 'trap' && !e.armed)) continue;
+          if (b.pos.distanceTo(e.pos) < e.r + 0.4) {
+            e.hp -= b.dmg; dead = true; sfx('hit');
+            this.fx.spawn(b.pos, 6, 0xfff0a0, 5, 0.2, 0.1, -10);
+            if (e.hp <= 0) this.killEnemy(e);
+            break;
+          }
+        }
+      } else if (!dead && b.owner === 'enemy' && !this.fpsOn) {
+        if (p.wrecked <= 0 && Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z) < 1.2 && Math.abs(b.pos.y - (p.y + 0.6)) < 1.4) {
+          this.damageVehicle(p, b.dmg, false); dead = true;
+          if (b.kind === 'band') { p.vel.multiplyScalar(0.7); p.spin = 0.15; }
+          this.fx.spawn(b.pos, 8, 0xff8a50, 5, 0.25, 0.12, -10);
+        }
+      }
+      // choque con objetos sólidos
+      if (!dead && b.pos.y < 20) {
+        for (const c of this.colliders) {
+          if (c.type === 'circle' ? Math.hypot(b.pos.x - c.x, b.pos.z - c.z) < c.r : (Math.abs(b.pos.x - c.x) < c.hw && Math.abs(b.pos.z - c.z) < c.hd)) {
+            if (b.owner === 'enemy' && b.kind !== 'band' && this.enemies.some(e => e.kind === 'sniper' && Math.hypot(e.pos.x - c.x, e.pos.z - c.z) < 0.1)) continue;
+            dead = true; this.fx.spawn(b.pos, 4, 0xd8c8a8, 3, 0.2, 0.1, -10); break;
+          }
+        }
+      }
+      if (dead) {
+        if (b.splash && b.life > -1) this.explode(b.pos, b.splash, b.dmg * 0.7, b.owner === 'player');
+        this.dyn.remove(b.mesh); this.bullets.splice(i, 1);
+      }
+    }
+  }
+  explode(pos, radius, dmg, byPlayer) {
+    this.fx.boom(pos, radius / 4); sfx('boom'); this.shake = Math.max(this.shake, 0.3);
+    if (!byPlayer) return;
+    for (const r of this.rivals) if (r.alive !== false && r.wrecked <= 0 && Math.hypot(r.pos.x - pos.x, r.pos.z - pos.z) < radius) { this.damageVehicle(r, dmg, true); r.vy = 6; r.air = true; }
+    for (const e of this.enemies) if (e.alive && e.pos.distanceTo(pos) < radius + e.r) { e.hp -= dmg; if (e.hp <= 0) this.killEnemy(e); }
+  }
+
+  updatePickups(dt) {
+    const p = this.player;
+    for (const pk of this.pickups) {
+      if (pk.timer > 0) { pk.timer -= dt; if (pk.timer <= 0) pk.mesh.visible = true; continue; }
+      if (p.wrecked <= 0 && Math.hypot(p.pos.x - pk.pos.x, p.pos.z - pk.pos.z) < 2 && Math.abs(p.y + 0.5 - pk.pos.y) < 2) {
+        pk.timer = 9; pk.mesh.visible = false; sfx('pickup');
+        if (pk.kind === 'rocket') { this.rockets = Math.min(3, this.rockets + 1); this.hud.msg('+1 COHETE (E)'); }
+        if (pk.kind === 'repair') { p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.35); this.hud.msg('+ BLINDAJE'); }
+        if (pk.kind === 'turbo') { p.turbo = Math.min(1, p.turbo + 0.45); this.hud.msg('+ TURBO (SHIFT)'); }
+        this.fx.spawn(pk.pos, 14, pk.kind === 'rocket' ? 0xff6a1a : pk.kind === 'repair' ? 0x38c75a : 0x2a9df4, 6, 0.4, 0.15, -6);
+      }
+    }
+  }
+
+  updateVacuum(dt) {
+    const v = this.vacuum, p = this.player, tr = this.track;
+    if (!v.active) { v.delay -= dt; if (v.delay <= 0) { v.active = true; this.hud.center('¡AHÍ VIENE LA ASPIRADORA!', 'bad'); } }
+    const pp = p.progress();
+    if (v.active) {
+      const gap = pp - v.prog;
+      // la aspiradora se adapta a tu carrito: al principio da chance, luego iguala tu velocidad máxima
+      const top = p.def.top, M = this.mission;
+      let sp = top * Math.min(M.vacMax, M.vacBase + this.time * M.vacRamp);
+      if (gap > 30) sp = Math.max(sp, Math.abs(p.speed) + 6 + this.time * 0.12);
+      v.prog += sp * dt;
+    }
+    const s = v.prog;
+    const pos = tr.pointAt(s, 0, tmpV);
+    const t = tr.tangentAt(s);
+    v.mesh.position.set(pos.x, tr.heightAt(s) * 0.5, pos.z);
+    v.mesh.rotation.y = Math.atan2(t.x, t.z);
+    v.mesh.position.y += Math.sin(this.time * 30) * 0.05;
+    const gap = pp - v.prog;
+    setVacuum(clamp(0.45 - gap / 160, 0.03, 0.45));
+    this.hud.setVacuum(Math.max(0, gap - 4) * 4);
+    if (gap < 40) {
+      const f = v.mesh.position.clone().add(new V(0, 1, 0)).addScaledVector(t, 4);
+      this.fx.spawn(f.add(new V((Math.random() - 0.5) * 10, 0, (Math.random() - 0.5) * 6)), 2, 0x9a8f80, 3, 0.4, 0.2, 0, 0.2);
+      this.shake = Math.max(this.shake, (40 - gap) / 200);
+    }
+    for (const r of this.rivals) {
+      if (r.alive === false) continue;
+      if (r.progress() - v.prog < 3) {
+        r.alive = false; r.mesh.visible = false;
+        this.fx.spawn(new V(r.pos.x, 1, r.pos.z), 30, 0x9a8f80, 6, 0.8, 0.3, 0, 1);
+        this.hud.msg(`¡LA ASPIRADORA SE TRAGÓ A ${r.name.toUpperCase()}!`, 'bad');
+      }
+    }
+    if (gap < 4 && v.active && this.state === 'playing') {
+      p.mesh.visible = false;
+      this.fx.spawn(new V(p.pos.x, 1, p.pos.z), 40, 0x9a8f80, 6, 0.8, 0.3, 0, 1);
+      this.endMission(false, '¡TE TRAGÓ LA ASPIRADORA!');
+    }
+  }
+
+  updateAssault(dt) {
+    const p = this.player;
+    this.timeLeft -= dt;
+    const g = this.gates[this.gateIdx];
+    if (g && Math.hypot(p.pos.x - g.pos.x, p.pos.z - g.pos.z) < 5.5) {
+      g.done = true; this.gateIdx++; sfx('gate');
+      const bonus = this.mission.gateBonus;
+      this.timeLeft += bonus; this.addScore(100, `PORTERÍA ${this.gateIdx}/${this.gates.length}  +${bonus}s`, 'gate');
+      this.fx.spawn(g.pos.clone().setY(5), 30, 0x2fd0ff, 10, 0.6, 0.2, -6);
+      this.refreshGates();
+      if (this.gateIdx >= this.gates.length) {
+        this.addScore(Math.round(this.timeLeft) * 30, `TIEMPO RESTANTE +${Math.round(this.timeLeft) * 30}`);
+        this.hud.center('¡BÁJATE!', 'go');
+        this.state = 'dismount'; this.dismount = 1.6; setEngine(0, false);
+        for (const e of this.enemies) if (e.laser) e.laser.visible = false;
+        this.bullets.forEach(b => this.dyn.remove(b.mesh)); this.bullets = [];
+        return;
+      }
+    }
+    if (this.timeLeft <= 0) { this.timeLeft = 0; this.endMission(false, '¡SE ACABÓ EL TIEMPO!'); }
+  }
+
+  updateFps(dt) {
+    const f = this.fpsCtl, a = this.arena;
+    const fpsCols = this.colliders.filter(c => c.x > a.x0 - 6 && c.x < a.x1 + 6 && c.z > a.z0 - 6 && c.z < a.z1 + 6);
+    const shot = f.update(dt, input, fpsCols, a);
+    this.timeLeft -= dt;
+    if (shot) this.fpsShoot();
+    // refuerzos que corren hacia ti
+    this.rushTimer -= dt;
+    if (this.rushers > 0 && this.rushTimer <= 0) {
+      this.rushers--; this.rushTimer = 7;
+      const sp = new V(a.x1 - 2, 0, a.z0 + 2 + Math.random() * 6);
+      const s = this.addSoldier(sp, sp, true); s.state = 'run'; s.t = 1.2;
+      this.hud.msg('¡REFUERZOS!', 'bad');
+    }
+    const eye = new V(f.pos.x, 1.0, f.pos.z);
+    let left = 0;
+    for (const s of this.soldiers) {
+      if (!s.alive) { if (s.fall < 1) { s.fall = Math.min(1, (s.fall || 0) + dt * 3); s.mesh.rotation.x = -s.fall * 1.5; } continue; }
+      left++;
+      const m = s.mesh;
+      m.rotation.y = Math.atan2(f.pos.x - m.position.x, f.pos.z - m.position.z);
+      s.t -= dt;
+      if (s.rusher) {
+        const dx = f.pos.x - m.position.x, dz = f.pos.z - m.position.z, d = Math.hypot(dx, dz);
+        if (d > 5) {
+          const zig = Math.sin(this.time * 4 + m.position.x) * 0.6;
+          m.position.x += (dx / d + (-dz / d) * zig) * 4.2 * dt; m.position.z += (dz / d + (dx / d) * zig) * 4.2 * dt;
+          collide(fpsCols, m.position, 0.5);
+        }
+        if (s.t <= 0) { s.t = 1.3; this.fpsEnemyShot(m.position.clone().setY(1.0), eye, 0.08); }
+        continue;
+      }
+      if (s.state === 'hide') { m.position.lerp(s.hide, Math.min(1, dt * 8)); if (s.t <= 0) { s.state = 'out'; s.t = 0.35; } }
+      else if (s.state === 'out') { m.position.lerp(s.peek, Math.min(1, dt * 10)); if (s.t <= 0) { s.state = 'aim'; s.t = 0.75; sfx('laser'); } }
+      else if (s.state === 'aim') {
+        const from = m.position.clone().setY(1.05);
+        this.setLaser(s, from, eye);
+        if (s.t <= 0) { s.laser.visible = false; this.fpsEnemyShot(from, eye, 0.03); s.state = 'back'; s.t = 0.4; }
+      } else if (s.state === 'back') { if (s.t <= 0) { s.state = 'hide'; s.t = 1.2 + Math.random() * 2.2; } }
+    }
+    left += this.rushers;
+    // balas enemigas
+    for (let i = this.bullets.length - 1; i >= 0; i--) {
+      const b = this.bullets[i];
+      b.life -= dt; b.pos.addScaledVector(b.vel, dt); b.mesh.position.copy(b.pos);
+      let dead = b.life <= 0 || b.pos.y < 0;
+      if (!dead && Math.hypot(b.pos.x - f.pos.x, b.pos.z - f.pos.z) < 0.5 && b.pos.y < 1.4) {
+        dead = true; f.hp -= b.dmg; this.hud.flash(); sfx('hurt');
+      }
+      if (!dead) for (const c of fpsCols) {
+        if (c.type === 'box' && Math.abs(b.pos.x - c.x) < c.hw && Math.abs(b.pos.z - c.z) < c.hd && b.pos.y < 6) { dead = true; break; }
+        if (c.type === 'circle' && Math.hypot(b.pos.x - c.x, b.pos.z - c.z) < c.r) { dead = true; break; }
+      }
+      if (dead) { this.dyn.remove(b.mesh); this.bullets.splice(i, 1); }
+    }
+    this.hud.setFps(f.ammo, f.mag, left, f.reload > 0);
+    this.hud.setHp(f.hp / 100);
+    this.hud.setTimer(this.fmtTime(this.timeLeft), this.timeLeft < 10);
+    this.hud.setScore(this.score);
+    this.hud.drawMinimap(this.track, { x: f.pos.x, z: f.pos.z, h: f.yaw + Math.PI }, this.soldiers.filter(s => s.alive).map(s => ({ x: s.mesh.position.x, z: s.mesh.position.z, color: '#ff5a3a', r: 2.5 })));
+    if (left === 0) {
+      this.addScore(Math.round(this.timeLeft) * 40, `TIEMPO +${Math.round(this.timeLeft) * 40}`);
+      this.endMission(true, '¡ALACENA LIMPIA!');
+    } else if (f.hp <= 0) this.endMission(false, '¡TE DERRIBARON!');
+    else if (this.timeLeft <= 0) this.endMission(false, '¡SE ACABÓ EL TIEMPO!');
+  }
+  fpsEnemyShot(from, to, inacc) {
+    const dir = to.clone().sub(from).normalize();
+    dir.x += (Math.random() - 0.5) * inacc * 2; dir.y += (Math.random() - 0.5) * inacc; dir.z += (Math.random() - 0.5) * inacc * 2;
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), this.ebulletMat);
+    mesh.position.copy(from); this.dyn.add(mesh);
+    this.bullets.push({ mesh, pos: from.clone(), vel: dir.normalize().multiplyScalar(26), life: 3, dmg: 9, owner: 'enemy' });
+    sfx('shot');
+  }
+  fpsShoot() {
+    const f = this.fpsCtl, cam = this.camera;
+    const dir = new V(0, 0, -1).applyQuaternion(cam.quaternion);
+    dir.x += (Math.random() - 0.5) * 0.012; dir.y += (Math.random() - 0.5) * 0.012;
+    const ray = f.ray; ray.set(cam.position, dir.normalize()); ray.far = 120;
+    const targets = this.soldiers.filter(s => s.alive).map(s => s.mesh);
+    const hits = ray.intersectObjects([...targets, ...this.arenaCovers, ...this.world.occluders], true);
+    let soldier = null, point = null, head = false;
+    if (hits.length) {
+      point = hits[0].point;
+      let o = hits[0].object;
+      while (o && !o.userData.ref) o = o.parent;
+      if (o) { soldier = o.userData.ref; head = point.y > o.position.y + 0.95; }
+    }
+    // ayuda de puntería en celular
+    if (!soldier && input.touch) {
+      let best = 0.07;
+      for (const s of this.soldiers) {
+        if (!s.alive) continue;
+        const c = s.mesh.position.clone().setY(0.8).sub(cam.position);
+        const ang = c.angleTo(dir);
+        if (ang < best && (!hits.length || c.length() < hits[0].distance + 1)) { best = ang; soldier = s; point = s.mesh.position.clone().setY(0.8); }
+      }
+    }
+    if (point) this.fx.spawn(point, 6, soldier ? 0xd8c090 : 0xe8dcc0, 3, 0.25, 0.06, -10);
+    if (soldier) {
+      const dmg = head ? 45 : 20;
+      soldier.hp -= dmg; sfx('hit');
+      if (soldier.hp <= 0) {
+        soldier.alive = false; soldier.fall = 0; if (soldier.laser) soldier.laser.visible = false;
+        this.addScore(head ? 250 : 150, head ? '¡TIRO A LA CABEZA! +250' : 'SOLDADO ABATIDO +150', 'derribo'); sfx('derribo');
+      } else this.hud.msg(head ? '¡CABEZA!' : 'IMPACTO');
+    }
+  }
+
+  updateChaseCam(dt) {
+    const p = this.player, cam = this.camera;
+    this.camHeading += wrapA(p.heading - this.camHeading) * Math.min(1, dt * 5);
+    const back = 6.4 + Math.max(0, p.speed) * 0.03, up = 2.5;
+    const want = tmpV.set(p.pos.x - Math.sin(this.camHeading) * back, p.y + up, p.pos.z - Math.cos(this.camHeading) * back);
+    this.camPos.lerp(want, Math.min(1, dt * 9));
+    cam.position.copy(this.camPos);
+    if (this.shake > 0) {
+      cam.position.x += (Math.random() - 0.5) * this.shake; cam.position.y += (Math.random() - 0.5) * this.shake; cam.position.z += (Math.random() - 0.5) * this.shake;
+      this.shake = Math.max(0, this.shake - dt * 1.6);
+    }
+    cam.lookAt(p.pos.x + Math.sin(this.camHeading) * 4, p.y + 0.9, p.pos.z + Math.cos(this.camHeading) * 4);
+    const fov = 66 + Math.max(0, p.speed) * 0.35 + (p.turboOn ? 8 : 0);
+    cam.fov += (fov - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix();
+  }
+
+  positions() {
+    const all = [this.player, ...this.rivals.filter(r => r.alive !== false)];
+    const fin = this.finishOrder;
+    all.sort((a, b) => {
+      const fa = fin.indexOf(a), fb = fin.indexOf(b);
+      if (fa >= 0 || fb >= 0) return (fa < 0 ? 99 : fa) - (fb < 0 ? 99 : fb);
+      return b.progress() - a.progress();
+    });
+    return all;
+  }
+
+  updateHud() {
+    const p = this.player, M = this.mission, h = this.hud;
+    if (M.laps) {
+      const pos = this.positions();
+      h.setPos(pos.indexOf(p) + 1, pos.length);
+      h.setLap(`VUELTA ${clamp(p.lap + 1, 1, M.laps)}/${M.laps}`);
+      h.setTimer(this.fmtTime(this.time));
+    } else {
+      h.setTimer(this.fmtTime(this.timeLeft), this.timeLeft < 10);
+      h.setLap(`PORTERÍA ${Math.min(this.gateIdx + 1, this.gates.length)}/${this.gates.length}`);
+    }
+    h.setHp(p.hp / p.maxHp); h.setRockets(this.rockets); h.setScore(this.score);
+    h.drawSpeedo(Math.abs(p.speed) * KMH, p.def.top * KMH * 1.1, p.turbo, p.turboOn);
+    const others = this.rivals.filter(r => r.alive !== false).map(r => ({ x: r.pos.x, z: r.pos.z, color: r.color }));
+    for (const e of this.enemies) if (e.alive && e.kind !== 'trap') others.push({ x: e.pos.x, z: e.pos.z, color: '#ff8c1a', r: 2.2 });
+    if (this.gates.length) { const g = this.gates[this.gateIdx]; if (g) others.push({ x: g.pos.x, z: g.pos.z, color: '#2fd0ff', r: 4, ring: true }); }
+    if (this.vacuum) { const vp = this.vacuum.mesh.position; others.push({ x: vp.x, z: vp.z, color: '#b04cff', r: 6 }); }
+    h.drawMinimap(this.track, { x: p.pos.x, z: p.pos.z, h: p.heading }, others);
+  }
+
+  fmtTime(t) {
+    t = Math.max(0, t);
+    const m = Math.floor(t / 60), s = Math.floor(t % 60), c = Math.floor((t * 100) % 100);
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(c).padStart(2, '0')}`;
+  }
+
+  finishRace() {
+    const M = this.mission, p = this.player;
+    this.finishOrder.push(p);
+    const place = this.finishOrder.indexOf(p) + 1;
+    if (M.type === 'race') {
+      const bonus = [1500, 1000, 600, 300, 100, 0][place - 1] || 0;
+      this.score += bonus;
+      const win = place <= 3;
+      const stars = win ? 4 - place : 0;
+      this.endMission(win, win ? `¡${place}º LUGAR!` : `${place}º LUGAR`, { place, stars });
+    } else {
+      this.score += 1000 + Math.round(p.hp / p.maxHp * 500);
+      const stars = 1 + (p.hp / p.maxHp > 0.5 ? 1 : 0) + (this.derribos >= 2 ? 1 : 0);
+      this.endMission(true, '¡ESCAPASTE DE LA ASPIRADORA!', { place, stars });
+    }
+  }
+
+  endMission(win, title, extra = {}) {
+    if (this.state !== 'playing') return;
+    const M = this.mission;
+    let stars = extra.stars;
+    if (stars === undefined) {
+      if (M.type === 'assault') stars = win ? 1 + (this.timeLeft > 15 ? 1 : 0) + (this.fpsCtl.hp > 50 ? 1 : 0) : 0;
+      else stars = 0;
+    }
+    this.result = { win, title, stars, score: this.score, derribos: this.derribos, time: this.time, mission: M, place: extra.place, veh: this.vehId };
+    this.state = 'finished'; this.finishTimer = win ? 2.2 : 1.8;
+    this.hud.center(title, win ? 'go' : 'bad');
+    sfx(win ? 'win' : 'lose');
+    setEngine(0, false); setVacuum(0);
+    if (this.fpsOn && document.pointerLockElement) document.exitPointerLock();
+  }
+}

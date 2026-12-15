@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#14110e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>RAYONES: Carrera de Combate</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="vignette"></div>
+  <div id="flash"></div>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div id="hud-pos"><span id="pos">1º</span><span id="posn">/6</span></div>
+    <div id="hud-left"><div id="lap">VUELTA 1/3</div><div id="objective"></div></div>
+    <div id="hud-top"><div id="timer">00:00.00</div><div id="score">0</div></div>
+    <div id="hud-weapon"><svg viewBox="0 0 40 40"><path d="M8 32 L14 26 M26 6 C32 4 36 8 34 14 L20 28 L12 20 Z" stroke="#ffb02a" stroke-width="3" fill="#c0261f"/><circle cx="25" cy="15" r="3" fill="#fff"/><path d="M12 28 L6 34 M10 24 L4 26 M16 30 L14 36" stroke="#ff8a1a" stroke-width="2.5"/></svg><span class="lbl">COHETE</span><span id="rockets">1</span></div>
+    <div id="hud-hp"><div class="bar"><i id="hpbar"></i></div><span>BLINDAJE</span></div>
+    <canvas id="minimap" width="200" height="200"></canvas>
+    <canvas id="speedo" width="220" height="220"></canvas>
+    <div id="vacuum"><span>ASPIRADORA</span><div class="vbar"><i id="vacbar"></i></div><b id="vacdist">0 cm</b></div>
+    <div id="fps-info"><div>ENEMIGOS <b id="enemies">0</b></div><div id="ammo">24 / 24</div></div>
+    <div id="crosshair"></div>
+    <div id="msgs"></div>
+    <div id="center"></div>
+    <button id="pausebtn" data-k="pause">II</button>
+  </div>
+
+  <!-- Controles táctiles -->
+  <div id="touch">
+    <div class="tl">
+      <button data-k="left">◀</button><button data-k="right">▶</button>
+    </div>
+    <div class="tr">
+      <button data-k="rocket" class="sm">🚀</button>
+      <button data-k="turbo" class="sm turbo">TURBO</button>
+      <button data-k="fire" class="fire">FUEGO</button>
+      <button data-k="brake" class="sm">FRENO</button>
+      <button data-k="gas" class="gas">ACEL</button>
+    </div>
+  </div>
+  <div id="fps-touch">
+    <div id="stick"><div id="knob"></div></div>
+    <div id="lookzone"></div>
+    <button data-k="fire" class="fire fpsfire">FUEGO</button>
+    <button data-k="reload" class="sm fpsreload">RECARGAR</button>
+  </div>
+
+  <!-- Menú principal -->
+  <div id="menu" class="screen">
+    <div class="logo"><h1>RAYONES:</h1><h2>CARRERA DE COMBATE</h2></div>
+    <p class="tag">Carritos de juguete rayados, armados y sin frenos. Toda la casa es la pista.</p>
+    <div class="btns">
+      <button class="big" id="btn-play">JUGAR</button>
+      <button id="btn-help">CONTROLES</button>
+    </div>
+    <div id="help" class="panel hidden">
+      <h3>CONTROLES</h3>
+      <p><b>Compu:</b> W/A/S/D o flechas para manejar · ESPACIO disparar (apunta solo) · SHIFT turbo · E cohete · R reaparecer en la pista · ESC pausa</p>
+      <p><b>A pie:</b> W/A/S/D moverte · mouse apuntar · clic disparar · R recargar · SHIFT correr</p>
+      <p><b>Celular:</b> botones en pantalla. A pie: joystick izquierdo, arrastra a la derecha para apuntar.</p>
+      <p>Salirte del carril te castiga: alfombras que frenan, topes que te botan, charcos que resbalan.</p>
+    </div>
+  </div>
+
+  <!-- Garage -->
+  <div id="garage" class="screen hidden">
+    <div class="g-title"><h1>RAYONES:</h1><h2>CARRERA DE COMBATE</h2><div class="chip">SELECCIÓN DE VEHÍCULO · GARAJE</div></div>
+    <div id="g-stats" class="panel"></div>
+    <button class="arrow l" id="g-prev">‹</button><button class="arrow r" id="g-next">›</button>
+    <div id="g-names"></div>
+    <div class="g-btns"><button id="g-back">ATRÁS</button><button class="big" id="g-go">ELEGIR</button></div>
+  </div>
+
+  <!-- Misiones -->
+  <div id="missions" class="screen hidden">
+    <h1 class="sec">MISIONES</h1>
+    <div id="m-list"></div>
+    <div class="g-btns"><button id="m-back">GARAJE</button></div>
+  </div>
+
+  <!-- Resultados -->
+  <div id="results" class="screen hidden">
+    <div class="panel res">
+      <h1 id="r-title"></h1>
+      <div id="r-stars"></div>
+      <div id="r-stats"></div>
+      <div class="btns row">
+        <button id="r-retry">REINTENTAR</button>
+        <button class="big" id="r-next">SIGUIENTE</button>
+        <button id="r-menu">MISIONES</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pausa -->
+  <div id="pause" class="screen hidden">
+    <div class="panel res">
+      <h1>PAUSA</h1>
+      <div class="btns">
+        <button class="big" id="p-resume">CONTINUAR</button>
+        <button id="p-restart">REINICIAR</button>
+        <button id="p-quit">SALIR A MISIONES</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="rotate">Gira el celular para jugar ↻</div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
