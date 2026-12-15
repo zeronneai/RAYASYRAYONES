@@ -240,6 +240,11 @@ requestAnimationFrame(loop);
 
 // ---------- Modelos 3D detallados ----------
 import { loadSkins } from './models.js';
-window.__skinsReady = loadSkins({ jeep: { url: 'models/jeep.glb', len: 1.95, rotY: Math.PI / 2 } }).then(() => {
+window.__skinsReady = loadSkins({
+  jeep: { url: 'models/jeep.glb', len: 1.95, rotY: Math.PI / 2 },
+  hotrod: { url: 'models/hotrod.glb', len: 2.15, rotY: Math.PI / 2 },
+  tank: { url: 'models/tank.glb', len: 2.0, rotY: Math.PI / 2 },
+  windup: { url: 'models/windup.glb', len: 1.95, rotY: 0 },
+}).then(() => {
   if (!$('garage').classList.contains('hidden')) renderGarage();
 });
