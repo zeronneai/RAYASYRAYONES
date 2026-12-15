@@ -24,7 +24,7 @@ export const MISSIONS = [
   {
     id: 'aspi', num: 3, type: 'vacuum', name: '¡La Aspiradora!',
     desc: '3 vueltas con la Aspiradora pisándote los talones. Cada vez va más rápido. Si te alcanza, te traga. Si se traga a los demás, mejor.',
-    objective: 'QUE NO TE ALCANCE', laps: 3, rivals: 3, vacBase: 0.72, vacRamp: 0.011, vacMax: 1.03,
+    objective: 'QUE NO TE ALCANCE', laps: 3, rivals: 3, dmgMul: 0.6, vacBase: 0.72, vacRamp: 0.011, vacMax: 1.03,
     snipers: [[0.35, 1], [0.7, -1]],
     turrets: [],
     traps: [[0.18, -1], [0.45, 1.4], [0.6, -0.8], [0.85, 1.2]],

@@ -402,3 +402,9 @@ body[data-mode=fps] #hud-hp { right: calc(184px + env(safe-area-inset-right)); }
 #help { box-shadow: 0 0 0 100vmax rgba(8,6,4,.7); background: rgba(18,16,14,.97); }
 #garage .g-btns { margin-top: auto; }
 @media (max-height: 520px) { #garage .g-btns { margin-bottom: 4px; } }
+
+/* Menú principal más arriba (sin hueco vacío arriba) */
+@media (min-height: 521px) {
+  #menu { justify-content: flex-start; padding-top: 5vh; }
+  #menu > :first-child { margin-top: 0; }
+}

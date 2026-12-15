@@ -346,10 +346,20 @@ export function loadSkins(list) {
   })));
 }
 // pone el modelo detallado sobre el modelo de bloques (que queda invisible pero sigue moviendo arma/llantas)
-export function applySkin(id, model) {
+const tintCache = {};
+export function applySkin(id, model, tint) {
   const src = glbCache[id]; if (!src) return model;
   model.group.traverse(o => { if (o.isMesh) o.visible = false; });
   const skin = src.clone(true); skin.position.y = SKINS[id].y || 0;
+  if (tint) { // pintura de color sobre la textura (rivales)
+    const key = id + tint, c = new THREE.Color(tint);
+    skin.traverse(o => {
+      if (!o.isMesh) return;
+      const mk = key + o.material.uuid;
+      if (!tintCache[mk]) { const m = o.material.clone(); m.color = new THREE.Color(1, 1, 1).lerp(c, 0.85).multiplyScalar(1.25); tintCache[mk] = m; }
+      o.material = tintCache[mk];
+    });
+  }
   model.group.add(skin); model.skin = skin;
   return model;
 }

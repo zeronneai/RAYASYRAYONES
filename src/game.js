@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Track } from './track.js';
 import { buildKitchen, collide } from './world.js';
 import { Vehicle, VEHICLES, VS } from './vehicle.js';
-import { buildWindup, buildSoldier, buildBookTower, buildTurret, buildTrap, buildPickup, buildGate, buildVacuum, buildCan, plainMat, toyMat, ITEM_INFO, celofan, textSprite } from './models.js';
+import { applySkin, buildWindup, buildSoldier, buildBookTower, buildTurret, buildTrap, buildPickup, buildGate, buildVacuum, buildCan, plainMat, toyMat, ITEM_INFO, celofan, textSprite } from './models.js';
 import { labelTex, toTex } from './textures.js';
 import { Particles } from './fx.js';
 import { input, pollInput } from './input.js';
@@ -29,24 +29,27 @@ export class Game {
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: 'high-performance' });
     r.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.5 : 2));
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
-    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
+    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.95;
     r.outputColorSpace = THREE.SRGBColorSpace;
     const scene = this.scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xd8d2c8);
-    scene.fog = new THREE.Fog(0xd8d2c8, 160, 420);
+    scene.background = new THREE.Color(0x5e5448);
+    scene.fog = new THREE.Fog(0x5e5448, 150, 400);
     this.camera = new THREE.PerspectiveCamera(68, 1, 0.08, 700);
     scene.add(this.camera);
     // Luz: ventana cálida + ambiente de cocina
-    scene.add(new THREE.HemisphereLight(0xf4f6ff, 0x8a7f72, 0.75));
+    scene.add(new THREE.HemisphereLight(0xaab8d6, 0x5a4636, 0.5));
     // reflejos suaves (ambiente de cuarto) para pintura, cromo y plástico
     const pm = new THREE.PMREMGenerator(r);
     scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.35;
-    const sun = this.sun = new THREE.DirectionalLight(0xfff0dc, 2.4);
+    const sun = this.sun = new THREE.DirectionalLight(0xffdcae, 1.9);
     sun.castShadow = true; sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
     const sc = sun.shadow.camera; sc.left = -45; sc.right = 45; sc.top = 45; sc.bottom = -45; sc.near = 1; sc.far = 400;
     sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
     scene.add(sun, sun.target);
-    const lamp = new THREE.PointLight(0xffe2bf, 380, 170, 1.5); lamp.position.set(-40, 50, 60); scene.add(lamp);
+    const lamp = new THREE.PointLight(0xffc98c, 420, 170, 1.5); lamp.position.set(-40, 50, 60); scene.add(lamp);
+    // luces cálidas bajo las alacenas (como la hoja: cocina de tarde-noche)
+    const under = mobile ? [[-60, 118], [60, 118], [118, -40]] : [[-80, 118], [-20, 118], [60, 118], [110, 118], [118, 40], [118, -60], [-40, -118], [60, -118]];
+    for (const [x, z] of under) { const l = new THREE.PointLight(0xffb870, 160, 75, 1.6); l.position.set(x, 26, z); scene.add(l); }
 
     this.track = new Track(1.6);
     this.track.buildMeshes(scene);
@@ -175,7 +178,7 @@ export class Game {
         if (i === ps) continue;
         const [name, col] = RIVALS[k++ % RIVALS.length];
         const rd = { ...VEHICLES.windup, name, top: 27.5 + Math.random() * 1.5, accel: 23, grip: 7, handling: 2.7, hp: 60 };
-        const rm = buildWindup(col, false);
+        const rm = k % 3 === 0 ? applySkin('hotrod', buildWindup(col, false)) : applySkin('windup', buildWindup(col, false), col);
         dyn.add(rm.group);
         const r = new Vehicle(rd, rm, this.track, this.world);
         r.baseTop = rd.top; r.name = name; r.color = col; r.laneOff = (Math.random() - 0.5) * 3; r.laneT = 0; r.skill = 0.95 + Math.random() * 0.07; r.lastHit = -99;
@@ -525,6 +528,7 @@ export class Game {
     if (v.wrecked > 0 || dmg <= 0) return;
     if (v.remote) return; // cada jugador calcula su propio daño
     if (v.shield > 0) { this.fx.spawn(new V(v.pos.x, v.y + 0.8, v.pos.z), 6, 0xff6ad5, 5, 0.3, 0.12, -6); return; }
+    if (v.isPlayer && this.mission && this.mission.dmgMul) dmg *= this.mission.dmgMul;
     v.hp -= dmg;
     if (v.isPlayer) {
       this.hud.flash(); this.shake = Math.max(this.shake, 0.35); sfx('hurt');

@@ -10,7 +10,7 @@ import { VerticalTiltShiftShader } from 'three/examples/jsm/shaders/VerticalTilt
 
 // Pase final: color cálido de cocina, viñeta y grano de película
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, grain: { value: 0.05 }, vig: { value: 0.32 } },
+  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, grain: { value: 0.05 }, vig: { value: 0.55 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   fragmentShader: `
     uniform sampler2D tDiffuse; uniform float time, grain, vig; varying vec2 vUv;
@@ -19,8 +19,8 @@ const GradeShader = {
       vec3 c = texture2D(tDiffuse, vUv).rgb;
       float l = dot(c, vec3(0.299,0.587,0.114));
       c = mix(vec3(l), c, 1.12);                       // un poco más de color
-      c *= vec3(1.015, 1.0, 0.975);                    // apenas cálido
-      c = mix(c, c*c*(3.0-2.0*c), 0.25);                // contraste suave
+      c *= vec3(1.06, 1.0, 0.9);                       // cálido de tarde
+      c = mix(c, c*c*(3.0-2.0*c), 0.38);                // contraste suave
       vec2 d = vUv - 0.5; c *= 1.0 - vig * dot(d, d) * 2.2;
       c += (h(vUv * 900.0) - 0.5) * grain;
       gl_FragColor = vec4(c, 1.0);

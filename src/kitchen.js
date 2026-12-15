@@ -71,6 +71,7 @@ function baseRun(len, marble, opts = {}) {
   }
   return g;
 }
+const LED = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc27a).multiplyScalar(3) });
 function upperRun(len) {
   const g = new THREE.Group();
   const H = 15, D = 7;
@@ -78,6 +79,7 @@ function upperRun(len) {
   const n = Math.max(1, Math.round(len / 10)), w = len / n;
   for (let i = 0; i < n; i++) door(w - 0.3, H - 0.4, g, -len / 2 + w * (i + 0.5), H / 2, D / 2 + 0.1, i % 2 ? -1 : 1);
   box(len + 0.4, 0.6, D + 0.6, paint, 0, H + 0.3, 0.2, g);                    // moldura
+  const led = new THREE.Mesh(new THREE.BoxGeometry(len - 2, 0.15, 0.8), LED); led.position.set(0, -0.1, D / 2 - 1.2); g.add(led); // tira de luz
   return g;
 }
 function fridge() {
@@ -207,15 +209,15 @@ export function buildKitchenDecor(scene, world, renderer) {
   const root = new THREE.Group(); root.name = 'cocina'; scene.add(root);
   const S = 135, CEIL = 56;
 
-  // Piso: loseta en diagonal (Poly Haven "interior_tiles")
-  const floorMat = pbr('interior_tiles', [15, 15], { roughness: 0.55, normal: 0.7, color: 0xf6f3ee });
-  floorMat.envMapIntensity = 1.3;
+  // Piso: vinil de cocina vieja (crema con rombos azules, gastado) hecho con Nano Banana 3
+  const ft = texLoader.load(url('tex/nb_floor.webp'));
+  ft.wrapS = ft.wrapT = THREE.RepeatWrapping; ft.repeat.set(10, 10); ft.anisotropy = 8; ft.colorSpace = THREE.SRGBColorSpace;
+  const floorMat = new THREE.MeshStandardMaterial({ map: ft, roughness: 0.42, metalness: 0, color: 0xece6da });
+  floorMat.envMapIntensity = 1.2;
   world.floor.material = floorMat;
-  world.floor.material.map.rotation = Math.PI / 4;
-  for (const t of [floorMat.normalMap, floorMat.roughnessMap]) t.rotation = Math.PI / 4;
 
   // Muros y techo con aplanado pintado ("painted_plaster_wall")
-  const wallMat = pbr('painted_plaster_wall', [7, 1.6], { color: 0xf4f0e8, normal: 0.6 });
+  const wallMat = pbr('painted_plaster_wall', [7, 1.6], { color: 0xc9c2ae, normal: 0.6 });
   for (const [x, z, ry] of [[0, S, Math.PI], [0, -S, 0], [S, 0, -Math.PI / 2], [-S, 0, Math.PI / 2]]) {
     const w = new THREE.Mesh(new THREE.PlaneGeometry(2 * S, CEIL), wallMat);
     w.position.set(x, CEIL / 2, z); w.rotation.y = ry; w.receiveShadow = true; root.add(w);
@@ -223,7 +225,7 @@ export function buildKitchenDecor(scene, world, renderer) {
     bb.position.set(x, 1.1, z); bb.rotation.y = ry; bb.translateZ(0.25); root.add(bb);
   }
   const ceilMat = pbr('painted_plaster_wall', [6, 6], { color: 0xfaf6ee, normal: 0.3 });
-  ceilMat.emissive = new THREE.Color(0x6b6660); ceilMat.emissiveIntensity = 1;
+  ceilMat.emissive = new THREE.Color(0x2a2520); ceilMat.emissiveIntensity = 1;
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(2 * S, 2 * S), ceilMat);
   ceil.rotation.x = Math.PI / 2; ceil.position.y = CEIL; root.add(ceil);
   // lámparas empotradas en el techo
@@ -303,7 +305,7 @@ export function buildKitchenDecor(scene, world, renderer) {
   const hdr = new Promise((res) => new RGBELoader().load(url('tex/room_1k.hdr'), (t) => {
     const pm = new THREE.PMREMGenerator(renderer);
     const env = pm.fromEquirectangular(t).texture; t.dispose(); pm.dispose();
-    scene.environment = env; scene.environmentIntensity = 0.55;
+    scene.environment = env; scene.environmentIntensity = 0.42;
     res(true);
   }, undefined, () => res(false)));
 

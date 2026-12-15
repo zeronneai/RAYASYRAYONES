@@ -2,6 +2,13 @@ import * as THREE from 'three';
 import { toTex, checkerTex, cardboardTex } from './textures.js';
 
 const V = THREE.Vector3;
+const BASE = import.meta.env.BASE_URL || './';
+const texL = new THREE.TextureLoader();
+export function nbTex(name, rep) {
+  const t = texL.load(BASE + 'assets/tex/' + name); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
 // Circuito de la cocina (alrededor de la isla). Coordenadas base, se escalan.
 const PTS = [[0, -30], [30, -32], [48, -20], [52, 0], [45, 22], [25, 32], [5, 28], [-10, 38], [-30, 40], [-48, 28], [-52, 5], [-45, -18], [-28, -30]];
 
@@ -85,28 +92,32 @@ export class Track {
 
   buildMeshes(scene) {
     const N = this.N, hw = this.halfW;
-    // Cinta azul / blanca a los lados
-    const pos = [], col = [];
-    const blue = new THREE.Color('#2f6fd6'), white = new THREE.Color('#ecebe4');
-    const push = (v, c) => { pos.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b); };
+    // Cinta masking (crema) con tramos de cinta azul de pintor, con textura real
+    const pos = [], col = [], uv = [];
+    const blue = new THREE.Color(0.42, 0.62, 1.15), cream = new THREE.Color(1, 1, 1);
+    const TW = 1.1;
+    const push = (v, c, u, w) => { pos.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b); uv.push(u, w); };
     for (let i = 0; i < N; i++) {
       const j = (i + 1) % N;
       const s0 = this.s[i], s1 = j === 0 ? this.L : this.s[j];
       const h0 = this.heightAt(s0) + 0.03, h1 = this.heightAt(s1 - 0.001) + 0.03;
-      const c = Math.floor(s0 / 2.4) % 2 ? blue : white;
       for (const sg of [1, -1]) {
-        const a = this.p[i].clone().addScaledVector(this.n[i], sg * hw).setY(h0);
-        const b = this.p[i].clone().addScaledVector(this.n[i], sg * (hw + 0.5)).setY(h0);
-        const c2 = this.p[j].clone().addScaledVector(this.n[j], sg * hw).setY(h1);
-        const d = this.p[j].clone().addScaledVector(this.n[j], sg * (hw + 0.5)).setY(h1);
-        push(a, c); push(b, c); push(d, c); push(a, c); push(d, c); push(c2, c);
+        const c = Math.floor((s0 + (sg > 0 ? 0 : 13)) / 22) % 4 === 0 ? blue : cream;
+        const u0 = s0 / (TW * 8), u1 = s1 / (TW * 8);
+        const a = this.p[i].clone().addScaledVector(this.n[i], sg * (hw - 0.2)).setY(h0);
+        const b = this.p[i].clone().addScaledVector(this.n[i], sg * (hw - 0.2 + TW)).setY(h0);
+        const c2 = this.p[j].clone().addScaledVector(this.n[j], sg * (hw - 0.2)).setY(h1);
+        const d = this.p[j].clone().addScaledVector(this.n[j], sg * (hw - 0.2 + TW)).setY(h1);
+        push(a, c, u0, 0); push(b, c, u0, 1); push(d, c, u1, 1); push(a, c, u0, 0); push(d, c, u1, 1); push(c2, c, u1, 0);
       }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.computeVertexNormals();
-    const tape = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
+    const tapeMap = nbTex('nb_tape.webp'); tapeMap.wrapS = THREE.RepeatWrapping;
+    const tape = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, map: tapeMap, roughness: 0.8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
     tape.receiveShadow = true;
     scene.add(tape);
 
@@ -130,10 +141,13 @@ export class Track {
     // Superficies elevadas (libros con escaleras y rampas de cartón)
     const ep = [], ec = [], uvs = [];
     const bookCols = ['#7b2d26', '#26466b', '#2f5d3a', '#b88a2e', '#5b3a6e', '#6e6e62'].map(c => new THREE.Color(c));
-    const card = new THREE.Color('#c09a66'), cardSide = new THREE.Color('#9c7849');
+    const card = new THREE.Color(1, 1, 1), cardSide = new THREE.Color(0.8, 0.78, 0.74);
     const quad = (a, b, c, d, color) => {
-      for (const v of [a, b, c, a, c, d]) { ep.push(v.x, v.y, v.z); ec.push(color.r, color.g, color.b); }
-      uvs.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+      const top = Math.abs(a.y - b.y) < 0.01 && Math.abs(a.y - d.y) < 3 && Math.abs(b.x - a.x) + Math.abs(b.z - a.z) > 1;
+      for (const v of [a, b, c, a, c, d]) {
+        ep.push(v.x, v.y, v.z); ec.push(color.r, color.g, color.b);
+        if (top) uvs.push(v.x * 0.07, v.z * 0.07); else uvs.push((v.x + v.z) * 0.07, v.y * 0.07);
+      }
     };
     for (let i = 0; i < N; i++) {
       const j = (i + 1) % N;
@@ -157,7 +171,7 @@ export class Track {
     eg.setAttribute('color', new THREE.Float32BufferAttribute(ec, 3));
     eg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     eg.computeVertexNormals();
-    const em = new THREE.Mesh(eg, new THREE.MeshStandardMaterial({ vertexColors: true, map: toTex(cardboardTex()), roughness: 0.85, side: THREE.DoubleSide }));
+    const em = new THREE.Mesh(eg, new THREE.MeshStandardMaterial({ vertexColors: true, map: nbTex('nb_card.webp', true), roughness: 0.85, side: THREE.DoubleSide }));
     em.castShadow = true; em.receiveShadow = true;
     scene.add(em);
   }
