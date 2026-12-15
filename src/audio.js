@@ -72,6 +72,7 @@ export function sfx(type) {
     case 'turbo': noise(0.5, 1500, 'bandpass', 0.3, 0.6); break;
     case 'win': [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, f, 0.25, 'square', 0.1, i * 0.12)); break;
     case 'lose': [400, 300, 200, 120].forEach((f, i) => tone(f, f * 0.95, 0.3, 'sawtooth', 0.12, i * 0.18)); break;
+    case 'jump': tone(220, 420, 0.12, 'triangle', 0.08); break;
     case 'reload': tone(300, 300, 0.05, 'square', 0.1); tone(500, 500, 0.05, 'square', 0.1, 0.15); break;
     case 'derribo': [660, 990].forEach((f, i) => tone(f, f, 0.12, 'square', 0.1, i * 0.07)); break;
   }

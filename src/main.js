@@ -1,6 +1,6 @@
 import { Game } from './game.js';
 import { HUD } from './hud.js';
-import { setupInput, input } from './input.js';
+import { setupInput, input, askTilt } from './input.js';
 import { initAudio, setEngine, setVacuum } from './audio.js';
 import { VEHICLES, statBars } from './vehicle.js';
 import { MISSIONS, COMING, onlineMission } from './missions.js';
@@ -207,10 +207,10 @@ function renderSettings() {
   $('s-list').innerHTML = OPTIONS.map(o => `<div class="srow"><div><div class="l">${o.label}</div><div class="h">${o.help}</div></div>` +
     (o.vals ? `<div class="seg">${o.vals.map((v, i) => `<button data-k="${o.k}" data-v="${i}" class="${settings[o.k] === i ? 'on' : ''}">${v}</button>`).join('')}</div>`
       : `<input type="range" min="${o.range[0]}" max="${o.range[1]}" value="${settings[o.k]}" data-k="${o.k}">`) + '</div>').join('');
-  $('s-list').querySelectorAll('button').forEach(b => b.onclick = () => { settings[b.dataset.k] = +b.dataset.v; applySettings(); renderSettings(); });
+  $('s-list').querySelectorAll('button').forEach(b => b.onclick = () => { settings[b.dataset.k] = +b.dataset.v; if (b.dataset.k === 'steerMode' && +b.dataset.v === 1) askTilt().catch(() => {}); applySettings(); renderSettings(); });
   $('s-list').querySelectorAll('input').forEach(i => i.oninput = () => { settings[i.dataset.k] = +i.value; applySettings(); });
 }
-function applySettings() { saveSettings(); setMaster(settings.vol * 0.065); game.applySettings(); }
+function applySettings() { document.body.classList.toggle('manualgas', settings.throttle === 1); document.body.classList.toggle('tiltsteer', settings.steerMode === 1); saveSettings(); setMaster(settings.vol * 0.065); game.applySettings(); }
 function openSettings(from) { setBack = from; renderSettings(); if (from === 'pause') $('pause').classList.add('hidden'); $('settings').classList.remove('hidden'); if (from === 'menu') $('menu').classList.add('hidden'); }
 $('btn-set').onclick = () => openSettings('menu');
 $('p-set').onclick = () => openSettings('pause');

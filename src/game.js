@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Track } from './track.js';
 import { buildKitchen, collide } from './world.js';
-import { Vehicle, VEHICLES } from './vehicle.js';
+import { Vehicle, VEHICLES, VS } from './vehicle.js';
 import { buildWindup, buildSoldier, buildBookTower, buildTurret, buildTrap, buildPickup, buildGate, buildVacuum, buildCan, plainMat, toyMat, ITEM_INFO, celofan, textSprite } from './models.js';
 import { labelTex, toTex } from './textures.js';
 import { Particles } from './fx.js';
@@ -119,6 +119,7 @@ export class Game {
 
   // ---------- Misiones ----------
   start(missionId, vehId) {
+    this._aim = null;
     initAudio();
     this.clear();
     document.querySelectorAll('.screen').forEach(e => e.classList.add('hidden'));
@@ -145,7 +146,7 @@ export class Game {
     if (M.online) {
       // Carrera en línea: un lugar de salida por jugador
       const order = M.order, me = order.indexOf(this.net.id);
-      const slot = (i) => [-(Math.floor(i / 2) * 4.5 + 6), (i % 2 ? -1.8 : 1.8)];
+      const slot = (i) => [-(Math.floor(i / 2) * 6 + 7), (i % 2 ? -2.2 : 2.2)];
       p.place(L + slot(me)[0], slot(me)[1]); p.lap = -1;
       const cols = ['#ff5a3a', '#3a9dff', '#ffd23a', '#6bff8a'];
       order.forEach((id, i) => {
@@ -164,7 +165,7 @@ export class Game {
     } else if (M.type === 'race' || M.type === 'vacuum') {
       const n = M.rivals;
       const slots = [];
-      for (let i = 0; i <= n; i++) slots.push([-(Math.floor(i / 2) * 4.5 + 6), (i % 2 ? -1.8 : 1.8)]);
+      for (let i = 0; i <= n; i++) slots.push([-(Math.floor(i / 2) * 6 + 7), (i % 2 ? -2.2 : 2.2)]);
       const ps = M.type === 'vacuum' ? 0 : Math.min(n, 3);
       p.place(L + slots[ps][0], slots[ps][1]);
       let k = 0;
@@ -395,7 +396,7 @@ export class Game {
       const sc = d * (2.2 - c);
       if (sc < bs) { bs = sc; best = obj; }
     };
-    for (const r of this.rivals) if (r.alive !== false && r.wrecked <= 0) test(r.pos, { pos: r.pos, y: r.y + 0.6, vel: r.vel, ref: r });
+    for (const r of this.rivals) if (r.alive !== false && r.wrecked <= 0) test(r.pos, { pos: r.pos, y: r.y + 0.6 * VS, vel: r.vel, ref: r });
     for (const e of this.enemies) if (e.alive && e.owner !== 'player' && !(e.kind === 'trap' && !e.armed)) test(e.pos, { pos: e.pos, y: e.pos.y, vel: null, ref: e });
     return best;
   }
@@ -404,6 +405,7 @@ export class Game {
     const p = this.player, d = p.def;
     const fx = Math.sin(p.heading), fz = Math.cos(p.heading);
     const target = this.pickTarget(p.pos, fx, fz);
+    this._aim = target;
     const muzzle = new V();
     p.model.tip.getWorldPosition(muzzle);
     let dir;
@@ -440,7 +442,7 @@ export class Game {
     const behind = new V(p.pos.x - fx * 2.4, 0, p.pos.z - fz * 2.4);
     if (it.kind === 'rocket') {
       const t2 = this.pickTarget(p.pos, fx, fz, 80, 0.5);
-      const from = p.pos.clone().setY(p.y + 1.2);
+      const from = p.pos.clone().setY(p.y + 1.2 * VS);
       this.fireBullet(from, new V(fx, 0.05, fz), 50 + Math.max(0, p.speed), 80, 'player', 'rocket', { target: t2 && t2.ref, splash: 4.5, life: 3 });
       if (this.online) this.net.send({ t: 'fire', x: from.x, y: from.y, z: from.z, dx: fx, dy: 0.05, dz: fz, spd: 50 + Math.max(0, p.speed), dmg: 80, kind: 'rocket', splash: 4.5, target: t2 && t2.ref && t2.ref.netId });
       sfx('rocket');
@@ -527,7 +529,7 @@ export class Game {
   }
   wreck(v, byPlayer) {
     v.hp = 0; v.wrecked = 2.2; v.vel.multiplyScalar(0.3);
-    this.fx.boom(new V(v.pos.x, v.y + 0.6, v.pos.z), 1);
+    this.fx.boom(new V(v.pos.x, v.y + 0.6 * VS, v.pos.z), 1);
     sfx('boom'); this.shake = Math.max(this.shake, v.isPlayer ? 0.8 : 0.4);
     if (v.isPlayer) { this.hud.center('¡DESTRUIDO!', 'bad'); }
     else if (byPlayer || this.time - v.lastHit < 3) {
@@ -685,7 +687,7 @@ export class Game {
     const r = this.rivals.find(x => x.netId === d.from);
     if (d.t === 'st' && r) {
       r.tgt.x = d.x; r.tgt.z = d.z; r.tgt.y = d.y; r.tgt.h = d.h; r.vel.set(d.vx, 0, d.vz); r.lap = d.lap;
-      if (d.wr && r.wrecked <= 0) { r.wrecked = 99; this.fx.boom(new V(r.pos.x, r.y + 0.6, r.pos.z), 1); sfx('boom'); }
+      if (d.wr && r.wrecked <= 0) { r.wrecked = 99; this.fx.boom(new V(r.pos.x, r.y + 0.6 * VS, r.pos.z), 1); sfx('boom'); }
       if (!d.wr && r.wrecked > 0) { r.wrecked = 0; r.mesh.rotation.z = 0; }
       r.shield = d.sh ? 1 : 0;
     } else if (d.t === 'fire' && r) {
@@ -835,8 +837,8 @@ export class Game {
           me.vel.x -= sx * rel * 1.5; me.vel.z -= sz * rel * 1.5;
           if (me.shield > 0 && (o.knockCd || 0) < this.time) {
             o.knockCd = this.time + 1; this.net.send({ t: 'knock', target: o.netId, vx: -sx * 18, vz: -sz * 18, dmg: 35 });
-            this.fx.spawn(new V(o.pos.x, o.y + 0.6, o.pos.z), 16, 0xff6ad5, 8, 0.4, 0.15, -8); sfx('boom');
-          } else if (-rel > 6) { this.damageVehicle(me, (-rel - 6) * 0.8, false); sfx('hit'); this.fx.spawn(new V(me.pos.x - sx, me.y + 0.6, me.pos.z - sz), 12, 0xffd27a, 7, 0.3, 0.1, -10); }
+            this.fx.spawn(new V(o.pos.x, o.y + 0.6 * VS, o.pos.z), 16, 0xff6ad5, 8, 0.4, 0.15, -8); sfx('boom');
+          } else if (-rel > 6) { this.damageVehicle(me, (-rel - 6) * 0.8, false); sfx('hit'); this.fx.spawn(new V(me.pos.x - sx, me.y + 0.6 * VS, me.pos.z - sz), 12, 0xffd27a, 7, 0.3, 0.1, -10); }
         }
         continue;
       }
@@ -850,7 +852,7 @@ export class Game {
           const o = sh === a ? b : a;
           o.air = true; o.vy = 9; o.spin = 0.8; o.stun = 1; o.vel.x += (o === b ? nx : -nx) * 18; o.vel.z += (o === b ? nz : -nz) * 18;
           o.lastHit = this.time; this.damageVehicle(o, 35, true); sfx('boom');
-          this.fx.spawn(new V(o.pos.x, o.y + 0.6, o.pos.z), 16, 0xff6ad5, 8, 0.4, 0.15, -8);
+          this.fx.spawn(new V(o.pos.x, o.y + 0.6 * VS, o.pos.z), 16, 0xff6ad5, 8, 0.4, 0.15, -8);
           continue;
         }
         if (-rv > 6) {
@@ -858,7 +860,7 @@ export class Game {
           const pl = a.isPlayer ? a : b.isPlayer ? b : null;
           this.damageVehicle(a, dmg * (b.isPlayer ? 0.6 : 1), b.isPlayer);
           this.damageVehicle(b, dmg * (a.isPlayer ? 0.6 : 1), a.isPlayer);
-          if (pl) { sfx('hit'); this.fx.spawn(new V(a.pos.x + nx, a.y + 0.6, a.pos.z + nz), 12, 0xffd27a, 7, 0.3, 0.1, -10); }
+          if (pl) { sfx('hit'); this.fx.spawn(new V(a.pos.x + nx, a.y + 0.6 * VS, a.pos.z + nz), 12, 0xffd27a, 7, 0.3, 0.1, -10); }
         }
       }
     }
@@ -890,7 +892,7 @@ export class Game {
           e.aim -= dt;
           const bs = 75 * diff().bspd * Math.sqrt(this.lvl());
           const lead = d / bs;
-          const tp = new V(p.pos.x + p.vel.x * lead, p.y + 0.6, p.pos.z + p.vel.z * lead);
+          const tp = new V(p.pos.x + p.vel.x * lead, p.y + 0.6 * VS, p.pos.z + p.vel.z * lead);
           this.setLaser(e, e.pos, tp);
           if (e.aim <= 0) {
             e.laser.visible = false; e.cd = (2.2 + Math.random() * 2) * diff().cd / this.lvl();
@@ -931,7 +933,7 @@ export class Game {
       const b = this.bullets[i];
       b.life -= dt;
       if (b.kind === 'rocket' && b.target) {
-        const t = b.target; const tp = t.pos; const ty = t.y !== undefined ? t.y + 0.6 : tp.y;
+        const t = b.target; const tp = t.pos; const ty = t.y !== undefined ? t.y + 0.6 * VS : tp.y;
         const want = tmpV.set(tp.x, ty, tp.z).sub(b.pos).normalize().multiplyScalar(b.vel.length());
         b.vel.lerp(want, Math.min(1, dt * 3.5));
         if ((t.alive === false) || (t.wrecked > 0)) b.target = null;
@@ -945,7 +947,7 @@ export class Game {
       if (!dead && b.owner === 'player') {
         for (const r of this.rivals) {
           if (r.alive === false || r.wrecked > 0) continue;
-          if (Math.hypot(b.pos.x - r.pos.x, b.pos.z - r.pos.z) < 1.2 && Math.abs(b.pos.y - (r.y + 0.6)) < 1.2) {
+          if (Math.hypot(b.pos.x - r.pos.x, b.pos.z - r.pos.z) < 1.2 * VS && Math.abs(b.pos.y - (r.y + 0.6 * VS)) < 1.2 * VS) {
             this.damageVehicle(r, b.dmg, true); dead = true; this.hud.hitmark();
             this.fx.spawn(b.pos, 6, 0xfff0a0, 5, 0.2, 0.1, -10); break;
           }
@@ -960,7 +962,7 @@ export class Game {
           }
         }
       } else if (!dead && (b.owner === 'enemy' || b.owner === 'remote') && !this.fpsOn) {
-        if (p.wrecked <= 0 && Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z) < 1.2 && Math.abs(b.pos.y - (p.y + 0.6)) < 1.4) {
+        if (p.wrecked <= 0 && Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z) < 1.2 * VS && Math.abs(b.pos.y - (p.y + 0.6 * VS)) < 1.4 * VS) {
           this.damageVehicle(p, b.dmg, false); dead = true;
           if (b.kind === 'band' && !(p.shield > 0)) { p.vel.multiplyScalar(0.7); p.spin = 0.15; }
           this.fx.spawn(b.pos, 8, 0xff8a50, 5, 0.25, 0.12, -10);
@@ -1116,7 +1118,7 @@ export class Game {
       const b = this.bullets[i];
       b.life -= dt; b.pos.addScaledVector(b.vel, dt); b.mesh.position.copy(b.pos);
       let dead = b.life <= 0 || b.pos.y < 0;
-      if (!dead && Math.hypot(b.pos.x - f.pos.x, b.pos.z - f.pos.z) < 0.5 && b.pos.y < 1.4) {
+      if (!dead && Math.hypot(b.pos.x - f.pos.x, b.pos.z - f.pos.z) < 0.5 && b.pos.y < (f.height || 1.15) + 0.25 && b.pos.y > f.jy - 0.1) {
         dead = true; f.hp -= b.dmg; this.hud.flash(); sfx('hurt');
       }
       if (!dead) for (const c of fpsCols) {
@@ -1185,7 +1187,7 @@ export class Game {
     const p = this.player, cam = this.camera;
     this.camHeading += wrapA(p.heading - this.camHeading) * Math.min(1, dt * 5);
     const cs = CAM[settings.cam];
-    const back = cs.back + Math.max(0, p.speed) * 0.03, up = cs.up;
+    const back = cs.back * 1.32 + Math.max(0, p.speed) * 0.03, up = cs.up * 1.3;
     const want = tmpV.set(p.pos.x - Math.sin(this.camHeading) * back, p.y + up, p.pos.z - Math.cos(this.camHeading) * back);
     this.camPos.lerp(want, Math.min(1, dt * 9));
     cam.position.copy(this.camPos);
@@ -1193,7 +1195,7 @@ export class Game {
       cam.position.x += (Math.random() - 0.5) * this.shake; cam.position.y += (Math.random() - 0.5) * this.shake; cam.position.z += (Math.random() - 0.5) * this.shake;
       this.shake = Math.max(0, this.shake - dt * 1.6);
     }
-    cam.lookAt(p.pos.x + Math.sin(this.camHeading) * 4, p.y + 0.9, p.pos.z + Math.cos(this.camHeading) * 4);
+    cam.lookAt(p.pos.x + Math.sin(this.camHeading) * 5, p.y + 0.9 * VS, p.pos.z + Math.cos(this.camHeading) * 5);
     const fov = 66 + Math.max(0, p.speed) * 0.35 + (p.turboOn ? 8 : 0);
     cam.fov += (fov - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix();
   }
@@ -1231,7 +1233,12 @@ export class Game {
     for (const e of this.enemies) if (e.alive && e.kind !== 'trap') others.push({ x: e.pos.x, z: e.pos.z, color: '#ff8c1a', r: 2.2 });
     if (this.gates.length) { const g = this.gates[this.gateIdx]; if (g) others.push({ x: g.pos.x, z: g.pos.z, color: '#2fd0ff', r: 4, ring: true }); }
     if (this.vacuum) { const vp = this.vacuum.mesh.position; others.push({ x: vp.x, z: vp.z, color: '#b04cff', r: 6 }); }
-    h.drawMinimap(this.track, { x: p.pos.x, z: p.pos.z, h: p.heading }, others);
+    h.drawMinimap(this.track, { x: p.pos.x, z: p.pos.z, h: p.heading, s: p.near.s }, others);
+    const at = this._aim;
+    if (at && at.pos && p.wrecked <= 0) {
+      const v = tmpV.set(at.pos.x, (at.y !== undefined ? at.y + 0.6 * VS : at.pos.y), at.pos.z).project(this.camera);
+      h.reticle((v.x * 0.5 + 0.5) * innerWidth, (-v.y * 0.5 + 0.5) * innerHeight, v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1);
+    } else h.reticle(0, 0, false);
   }
 
   fmtTime(t) {

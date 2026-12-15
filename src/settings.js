@@ -1,15 +1,18 @@
 // Configuración del jugador (se guarda en el navegador)
 const KEY = 'rayones-settings-v1';
-export const DEFAULTS = { diff: 1, speed: 1, assist: 1, sens: 5, vol: 7, quality: 1, cam: 0, autofire: 1 };
+export const DEFAULTS = { diff: 1, speed: 1, assist: 1, sens: 5, vol: 7, quality: 1, cam: 0, autofire: 0, throttle: 0, steerMode: 0 };
 export const settings = { ...DEFAULTS };
-try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
+try { const st = JSON.parse(localStorage.getItem(KEY) || '{}'); if (!st.v3) { st.autofire = 0; st.v3 = 1; } Object.assign(settings, st); } catch {}
+settings.v3 = 1;
 export function saveSettings() { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch {} }
 
 export const OPTIONS = [
   { k: 'diff', label: 'Dificultad', vals: ['Fácil', 'Normal', 'Difícil'], help: 'Qué tan certeros y agresivos son los enemigos.' },
   { k: 'speed', label: 'Velocidad del juego', vals: ['Tranquila', 'Normal', 'Brutal'], help: 'Velocidad máxima de todos los carritos.' },
   { k: 'assist', label: 'Asistencia de manejo', vals: ['Alta', 'Media', 'Sin ayuda'], help: 'Alta: dirección suave y más agarre. Sin ayuda: derrapa todo.' },
-  { k: 'autofire', label: 'Disparo automático (celular)', vals: ['No', 'Sí'], help: 'En el celular tu artillero dispara solo cuando tiene a alguien en la mira.' },
+  { k: 'throttle', label: 'Acelerador (celular)', vals: ['Automático', 'Manual'], help: 'Automático: el carrito acelera solo; tú solo giras, frenas y das turbo.' },
+  { k: 'steerMode', label: 'Dirección (celular)', vals: ['Deslizar', 'Inclinar cel'], help: 'Deslizar: arrastra el dedo en la mitad izquierda. Inclinar: gira el cel como volante.' },
+  { k: 'autofire', label: 'Disparo automático (celular)', vals: ['No', 'Sí'], help: 'Si lo prendes, tu artillero dispara solo. Apagado: tú disparas con FUEGO (la mira se pega sola al rival de enfrente).' },
   { k: 'cam', label: 'Cámara', vals: ['Normal', 'Lejos', 'Cerca'], help: 'Distancia de la cámara detrás del carrito.' },
   { k: 'quality', label: 'Gráficos', vals: ['Rápido', 'Bonito'], help: 'Rápido quita sombras: úsalo si se traba en el celular.' },
   { k: 'sens', label: 'Sensibilidad de mira', range: [1, 10], help: 'Para la parte a pie.' },

@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { buildJeep, buildTank, buildWindup, buildHotrod, applySkin } from './models.js';
 import { surfaceAt, bumpHit } from './world.js';
 
+// Tamaño de los carritos respecto a la cocina (como en la hoja de referencia)
+export const VS = 1.5;
+
 export const VEHICLES = {
   jeep: { name: 'Jeep de Asalto', tag: 'JEEP DE ASALTO', build: () => applySkin('jeep', buildJeep()), top: 27, accel: 22, grip: 8.5, handling: 2.4, hp: 100, fireRate: 9, dmg: 6, bulletSpeed: 95, spread: 0.035, weapon: 'Ametralladora', desc: 'Balanceado. Soldadito artillero con ametralladora.' },
   tank: { name: 'Tanque Pesado', tag: 'TANQUE PESADO', build: buildTank, top: 22, accel: 16, grip: 11, handling: 2.0, hp: 190, fireRate: 1.3, dmg: 45, bulletSpeed: 70, spread: 0, splash: 3.5, weapon: 'Cañón', desc: 'Lento pero aguanta todo. Cañonazo con explosión.' },
@@ -22,13 +25,13 @@ const tmp = new THREE.Vector3();
 export class Vehicle {
   constructor(def, model, track, world) {
     this.def = def; this.model = model; this.mesh = model.group; this.track = track; this.world = world;
-    this.mesh.rotation.order = 'YXZ';
+    this.mesh.rotation.order = 'YXZ'; this.mesh.scale.setScalar(VS);
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3();
     this.heading = 0; this.y = 0; this.vy = 0; this.air = false; this.climb = 0;
     this.maxHp = def.hp; this.hp = def.hp;
     this.near = { i: 0, s: 0, lat: 0 }; this.hint = -1;
     this.stun = 0; this.spin = 0; this.wrecked = 0; this.fireCd = 0; this.turbo = 0.5; this.turboOn = false;
-    this.radius = 0.95; this.bumpCd = 0; this.fwdSpeed = 0; this.surface = 'track';
+    this.radius = 0.95 * VS; this.bumpCd = 0; this.fwdSpeed = 0; this.surface = 'track';
     this.lap = 0; this.lastS = 0; this.half = true; this.finished = false;
     this.pitch = 0; this.roll = 0; this.landed = 0;
     this.steerS = 0; this.steerRate = 10; this.gripMul = 1; this.speedMul = 1;

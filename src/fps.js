@@ -11,7 +11,7 @@ export class FPS {
   constructor(camera) {
     this.camera = camera;
     this.pos = new V(); this.yaw = 0; this.pitch = 0;
-    this.eye = 1.15; this.hp = 100; this.mag = 24; this.ammo = 24; this.reload = 0; this.cd = 0; this.bob = 0; this.kick = 0;
+    this.eye = 1.15; this.jy = 0; this.vy = 0; this.crouch = 0; this.zoom = 0; this.baseFov = 0; this.hp = 100; this.mag = 24; this.ammo = 24; this.reload = 0; this.cd = 0; this.bob = 0; this.kick = 0;
     // arma en primera persona
     const gun = new THREE.Group();
     const m = toyMat('#4f6b33', 0.45);
@@ -28,7 +28,7 @@ export class FPS {
     this.ray = new THREE.Raycaster();
   }
   start(pos, yaw) {
-    this.pos.copy(pos); this.yaw = yaw; this.pitch = -0.05; this.hp = 100; this.ammo = this.mag; this.reload = 0; this.cd = 0;
+    this.pos.copy(pos); this.jy = 0; this.vy = 0; this.crouch = 0; this.zoom = 0; this.yaw = yaw; this.pitch = -0.05; this.hp = 100; this.ammo = this.mag; this.reload = 0; this.cd = 0;
     consumeLook();
     this.camera.add(this.gun);
   }
@@ -37,12 +37,17 @@ export class FPS {
   // Regresa info de disparo si disparó
   update(dt, input, colliders, bounds) {
     const [dx, dy] = consumeLook();
-    const sens = (input.touch ? 0.0045 : 0.0024) * (0.4 + settings.sens * 0.12);
+    this.zoom += ((input.aim ? 1 : 0) - this.zoom) * Math.min(1, dt * 12);
+    this.crouch += ((input.crouch ? 1 : 0) - this.crouch) * Math.min(1, dt * 10);
+    const sens = (input.touch ? 0.0045 : 0.0024) * (0.4 + settings.sens * 0.12) * (1 - this.zoom * 0.5);
     this.yaw -= dx * sens; this.pitch -= dy * sens;
     this.pitch = Math.max(-1.3, Math.min(1.3, this.pitch));
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
     const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
-    const sp = input.turbo ? 9 : 6.5;
+    const sp = (input.turbo && !input.aim ? 9 : 6.5) * (1 - this.crouch * 0.45) * (1 - this.zoom * 0.3);
+    // saltar
+    if (input.jump && this.jy <= 0.001) { this.vy = 6.2; sfx('jump'); }
+    this.vy -= 18 * dt; this.jy = Math.max(0, this.jy + this.vy * dt); if (this.jy === 0) this.vy = 0;
     const mx = input.moveX, my = input.moveY;
     this.pos.x += (fx * my + rx * mx) * sp * dt;
     this.pos.z += (fz * my + rz * mx) * sp * dt;
@@ -53,17 +58,20 @@ export class FPS {
     this.bob += dt * (moving ? sp * 1.6 : 0);
     const cam = this.camera;
     cam.rotation.order = 'YXZ';
-    cam.position.set(this.pos.x, this.eye + Math.sin(this.bob) * 0.04, this.pos.z);
+    this.height = this.eye - this.crouch * 0.42 + this.jy;
+    cam.position.set(this.pos.x, this.height + Math.sin(this.bob) * 0.04 * (1 - this.zoom), this.pos.z);
+    if (!this.baseFov) this.baseFov = cam.fov;
+    cam.fov = 68 - this.zoom * 30; cam.updateProjectionMatrix();
     cam.rotation.set(this.pitch + this.kick, this.yaw, 0);
     this.kick *= Math.exp(-dt * 14);
-    this.gun.position.set(0.2 + Math.cos(this.bob * 0.5) * 0.01, -0.2 + Math.abs(Math.sin(this.bob * 0.5)) * 0.015 + (this.reload > 0 ? -0.15 : 0), -0.45 + this.kick * 0.6);
+    this.gun.position.set(0.2 * (1 - this.zoom) + Math.cos(this.bob * 0.5) * 0.01, -0.2 + Math.abs(Math.sin(this.bob * 0.5)) * 0.015 + (this.reload > 0 ? -0.15 : 0), -0.45 + this.kick * 0.6);
     this.cd -= dt;
     this.flash.visible = false;
     if (this.reload > 0) { this.reload -= dt; if (this.reload <= 0) this.ammo = this.mag; }
     if (input.reload && this.reload <= 0 && this.ammo < this.mag) { this.reload = 1.2; sfx('reload'); }
     if (input.fire && this.cd <= 0 && this.reload <= 0) {
       if (this.ammo <= 0) { this.reload = 1.2; sfx('reload'); return null; }
-      this.cd = 0.12; this.ammo--; this.kick = 0.035; this.flash.visible = true; sfx('shot');
+      this.cd = 0.12; this.ammo--; this.kick = 0.035 * (1 - this.zoom * 0.5); this.flash.visible = true; sfx('shot');
       if (this.ammo === 0) { this.reload = 1.2; setTimeout(() => sfx('reload'), 200); }
       return true;
     }

@@ -75,65 +75,104 @@ export class HUD {
     clearTimeout(this._ft); this._ft = setTimeout(() => (f.style.opacity = 0), 80);
   }
 
+  reticle(x, y, on) {
+    const e = $('reticle');
+    if (!on) { if (this._ret) { e.style.opacity = 0; this._ret = false; } return; }
+    this._ret = true; e.style.opacity = 1; e.style.transform = `translate(${x}px,${y}px)`;
+  }
+
   drawMinimap(track, me, others) {
     const g = this.mini, W = g.canvas.width, H = g.canvas.height;
     g.clearRect(0, 0, W, H);
-    const sc = (W * 0.46) / 125;
-    const tx = (x) => W / 2 - x * sc, tz = (z) => H / 2 - z * sc; // vista desde arriba (x invertida para que coincida con la cámara)
-    g.save();
-    g.beginPath(); g.arc(W / 2, H / 2, W / 2 - 2, 0, 7); g.fillStyle = 'rgba(20,24,28,0.55)'; g.fill();
-    g.strokeStyle = 'rgba(255,255,255,0.25)'; g.lineWidth = 2; g.stroke();
-    g.clip();
-    g.lineJoin = 'round';
-    for (const [w, c] of [[9, 'rgba(0,0,0,0.5)'], [6, '#ddd'], [2, '#3b82f6']]) {
-      g.beginPath();
-      for (let i = 0; i <= track.N; i += 6) { const p = track.p[i % track.N]; i ? g.lineTo(tx(p.x), tz(p.z)) : g.moveTo(tx(p.x), tz(p.z)); }
-      g.closePath(); g.strokeStyle = c; g.lineWidth = w; g.stroke();
+    if (!this._trackPath || this._trackFor !== track) {
+      // cache del contorno de la pista
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for (const p of track.p) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
+      this._mm = { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, sc: Math.min((W - 34) / (x1 - x0), (H - 34) / (z1 - z0)) };
+      this._trackFor = track; this._trackPath = true;
     }
-    // isla
-    g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(tx(29), tz(15), 58 * sc, 30 * sc);
+    const { cx, cz, sc } = this._mm;
+    const tx = (x) => W / 2 - (x - cx) * sc, tz = (z) => H / 2 - (z - cz) * sc;
+    // rejilla tenue
+    g.strokeStyle = 'rgba(120,190,255,0.10)'; g.lineWidth = 1;
+    for (let x = 6; x < W; x += 16) { g.beginPath(); g.moveTo(x, 6); g.lineTo(x, H - 6); g.stroke(); }
+    for (let y = 6; y < H; y += 16) { g.beginPath(); g.moveTo(6, y); g.lineTo(W - 6, y); g.stroke(); }
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    const path = () => { g.beginPath(); for (let i = 0; i <= track.N; i += 5) { const p = track.p[i % track.N]; i ? g.lineTo(tx(p.x), tz(p.z)) : g.moveTo(tx(p.x), tz(p.z)); } g.closePath(); };
+    path(); g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 15; g.stroke();
+    path(); g.strokeStyle = '#e9edf2'; g.lineWidth = 10; g.stroke();
+    path(); g.strokeStyle = '#5a6470'; g.lineWidth = 6; g.stroke();
+    // recorrido del jugador en azul brillante
+    if (me && me.s != null) {
+      const i0 = 0, i1 = track.index(me.s);
+      g.beginPath();
+      for (let i = i0; i <= i1; i += 3) { const p = track.p[i]; i === i0 ? g.moveTo(tx(p.x), tz(p.z)) : g.lineTo(tx(p.x), tz(p.z)); }
+      g.shadowColor = '#3ad0ff'; g.shadowBlur = 8; g.strokeStyle = '#4fd8ff'; g.lineWidth = 4; g.stroke(); g.shadowBlur = 0;
+    }
+    // meta a cuadros
+    const p0 = track.p[0], n0 = track.n[0];
+    g.save(); g.translate(tx(p0.x), tz(p0.z)); g.rotate(Math.atan2(-n0.z, -n0.x));
+    for (let k = -2; k < 2; k++) for (let j = 0; j < 2; j++) { g.fillStyle = (k + j) % 2 ? '#111' : '#fff'; g.fillRect(k * 3, j * 3 - 3, 3, 3); }
+    g.restore();
     for (const o of others) {
-      g.fillStyle = o.color; g.beginPath(); g.arc(tx(o.x), tz(o.z), o.r || 3.5, 0, 7); g.fill();
-      if (o.ring) { g.strokeStyle = o.color; g.lineWidth = 2; g.beginPath(); g.arc(tx(o.x), tz(o.z), 7, 0, 7); g.stroke(); }
+      g.fillStyle = o.color; g.strokeStyle = '#fff'; g.lineWidth = 1.5;
+      g.beginPath(); g.arc(tx(o.x), tz(o.z), o.r || 4.2, 0, 7); g.fill(); g.stroke();
+      if (o.ring) { g.strokeStyle = o.color; g.lineWidth = 2; g.beginPath(); g.arc(tx(o.x), tz(o.z), 8, 0, 7); g.stroke(); }
     }
     if (me) {
-      g.translate(tx(me.x), tz(me.z)); g.rotate(-me.h + Math.PI);
-      g.fillStyle = '#ffd23a'; g.strokeStyle = '#000'; g.lineWidth = 1.5;
-      g.beginPath(); g.moveTo(0, 7); g.lineTo(5, -5); g.lineTo(-5, -5); g.closePath(); g.fill(); g.stroke();
+      g.save(); g.translate(tx(me.x), tz(me.z)); g.rotate(-me.h + Math.PI);
+      g.shadowColor = '#3dff7a'; g.shadowBlur = 10;
+      g.fillStyle = '#3dff7a'; g.strokeStyle = '#063'; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(0, 10); g.lineTo(7, -6); g.lineTo(0, -2); g.lineTo(-7, -6); g.closePath(); g.fill(); g.stroke();
+      g.restore();
     }
-    g.restore();
   }
 
   drawSpeedo(kmh, maxKmh, turbo, turboOn) {
-    const g = this.speedo, W = g.canvas.width, H = g.canvas.height, cx = W / 2, cy = H / 2, R = W * 0.4;
+    const g = this.speedo, W = g.canvas.width, H = g.canvas.height, cx = W / 2, cy = H / 2, R = W * 0.36;
     g.clearRect(0, 0, W, H);
-    const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
-    g.beginPath(); g.arc(cx, cy, R + 12, 0, 7); g.fillStyle = 'rgba(12,16,22,0.7)'; g.fill();
-    g.lineWidth = 3; g.strokeStyle = 'rgba(120,170,255,0.35)'; g.stroke();
-    // marcas
-    const steps = Math.ceil(maxKmh / 20);
-    g.font = `bold ${W * 0.07}px Oswald, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    for (let i = 0; i <= steps; i++) {
-      const a = a0 + (a1 - a0) * (i / steps);
-      g.strokeStyle = i >= steps - 1 ? '#ff4a3a' : '#cfe0ff'; g.lineWidth = 3;
-      g.beginPath(); g.moveTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); g.lineTo(cx + Math.cos(a) * (R - 10), cy + Math.sin(a) * (R - 10)); g.stroke();
-      g.fillStyle = '#cfe0ff'; g.fillText(String(i), cx + Math.cos(a) * (R - 24), cy + Math.sin(a) * (R - 24));
+    const a0 = Math.PI * 0.75, a1 = Math.PI * 2.05;
+    const top = Math.ceil(maxKmh / 10) * 10, steps = Math.min(8, Math.max(4, Math.round(top / 15)));
+    // fondo de cristal oscuro
+    const bg = g.createRadialGradient(cx, cy, R * 0.2, cx, cy, R + 14);
+    bg.addColorStop(0, 'rgba(10,18,30,0.78)'); bg.addColorStop(1, 'rgba(10,18,30,0.35)');
+    g.beginPath(); g.arc(cx, cy, R + 12, 0, 7); g.fillStyle = bg; g.fill();
+    g.lineWidth = 2; g.strokeStyle = 'rgba(110,190,255,0.55)'; g.shadowColor = '#3aa8ff'; g.shadowBlur = 10; g.stroke(); g.shadowBlur = 0;
+    // pista del arco
+    g.lineCap = 'butt';
+    g.beginPath(); g.arc(cx, cy, R - 4, a0, a1); g.lineWidth = 9; g.strokeStyle = 'rgba(255,255,255,0.10)'; g.stroke();
+    const f = Math.min(1, kmh / top), af = a0 + (a1 - a0) * f;
+    const gr = g.createLinearGradient(cx - R, cy + R, cx + R, cy - R);
+    gr.addColorStop(0, '#1f7bff'); gr.addColorStop(0.7, '#43d6ff'); gr.addColorStop(1, '#ff4a3a');
+    g.beginPath(); g.arc(cx, cy, R - 4, a0, af); g.strokeStyle = gr; g.shadowColor = '#3ac0ff'; g.shadowBlur = 12; g.stroke(); g.shadowBlur = 0;
+    // marcas y números
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (let i = 0; i <= steps * 2; i++) {
+      const a = a0 + (a1 - a0) * (i / (steps * 2)), big = i % 2 === 0, red = i >= steps * 2 - 2;
+      const r0 = R + 6, r1 = R + (big ? -2 : 2);
+      g.strokeStyle = red ? '#ff4a3a' : 'rgba(225,238,255,0.9)'; g.lineWidth = big ? 3 : 1.5;
+      g.beginPath(); g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); g.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); g.stroke();
+      if (big) { g.fillStyle = red ? '#ff6a5a' : '#dce9ff'; g.font = `600 ${W * 0.058}px Oswald, sans-serif`; g.fillText(String(Math.round(top / steps * i / 2)), cx + Math.cos(a) * (R - 22), cy + Math.sin(a) * (R - 22)); }
     }
     // aguja
-    const f = Math.min(1.15, kmh / maxKmh);
-    const a = a0 + (a1 - a0) * Math.min(1, f);
-    g.strokeStyle = '#ff3b2a'; g.lineWidth = 4; g.lineCap = 'round';
-    g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * (R - 6), cy + Math.sin(a) * (R - 6)); g.stroke();
-    g.beginPath(); g.arc(cx, cy, 6, 0, 7); g.fillStyle = '#ddd'; g.fill();
-    g.fillStyle = '#fff'; g.font = `bold ${W * 0.2}px Oswald, sans-serif`; g.fillText(String(Math.round(kmh)), cx, cy + R * 0.42);
-    g.font = `${W * 0.065}px Oswald, sans-serif`; g.fillStyle = '#9fb3d1'; g.fillText('km/h', cx, cy + R * 0.72);
-    // turbo
-    g.lineWidth = 9; g.lineCap = 'butt';
-    g.beginPath(); g.arc(cx, cy, R + 6, Math.PI * 0.2, Math.PI * 0.75); g.strokeStyle = 'rgba(255,255,255,0.12)'; g.stroke();
-    g.beginPath(); g.arc(cx, cy, R + 6, Math.PI * 0.75 - Math.PI * 0.55 * turbo, Math.PI * 0.75);
-    const gr = g.createLinearGradient(0, H, W, 0); gr.addColorStop(0, '#ffcf2a'); gr.addColorStop(1, '#ff4a12');
-    g.strokeStyle = turboOn ? '#fff4b0' : gr; g.stroke();
-    g.fillStyle = turbo > 0.1 ? '#ffb02a' : '#777'; g.font = `bold italic ${W * 0.07}px Oswald, sans-serif`;
-    g.fillText('TURBO', cx + R * 0.5, cy + R + 4);
+    g.strokeStyle = '#ff3b2a'; g.lineWidth = 3.5; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(cx + Math.cos(af) * R * 0.25, cy + Math.sin(af) * R * 0.25); g.lineTo(cx + Math.cos(af) * (R - 2), cy + Math.sin(af) * (R - 2)); g.stroke();
+    // número grande
+    g.fillStyle = '#fff'; g.font = `italic 700 ${W * 0.2}px Oswald, sans-serif`;
+    g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 6; g.fillText(String(Math.round(kmh)), cx + 4, cy + R * 0.1); g.shadowBlur = 0;
+    g.font = `500 ${W * 0.06}px Oswald, sans-serif`; g.fillStyle = '#9fc3ef'; g.fillText('km/h', cx, cy + R * 0.48);
+    // barra de turbo curva abajo
+    const t0 = Math.PI * 0.22, t1 = Math.PI * 0.72, rt = R + 22;
+    g.lineWidth = 12; g.lineCap = 'round';
+    g.beginPath(); g.arc(cx, cy, rt, t0, t1); g.strokeStyle = 'rgba(0,0,0,0.45)'; g.stroke();
+    if (turbo > 0.01) {
+      const tg = g.createLinearGradient(cx - rt, cy + rt, cx + rt, cy);
+      tg.addColorStop(0, '#ff2a12'); tg.addColorStop(0.6, '#ff8a12'); tg.addColorStop(1, '#ffd23a');
+      g.beginPath(); g.arc(cx, cy, rt, t1 - (t1 - t0) * turbo, t1); g.strokeStyle = turboOn ? '#fff2a0' : tg;
+      g.shadowColor = '#ff7a1a'; g.shadowBlur = turboOn ? 18 : 8; g.stroke(); g.shadowBlur = 0;
+    }
+    g.save(); g.translate(cx - R * 0.05, cy + rt + 2); g.rotate(-0.08);
+    g.font = `italic 700 ${W * 0.075}px Oswald, sans-serif`; g.fillStyle = turbo > 0.1 ? '#ffb02a' : '#8a8a8a';
+    g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 3; g.strokeText('TURBO', 0, 0); g.fillText('TURBO', 0, 0); g.restore();
   }
 }
