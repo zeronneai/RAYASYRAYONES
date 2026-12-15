@@ -1,5 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const ICONS = {
+  shield: '<svg viewBox="0 0 40 40"><path d="M20 4 L33 10 L31 26 L20 36 L9 26 L7 10 Z" fill="rgba(255,106,213,.45)" stroke="#fff" stroke-width="2"/><path d="M13 12 L18 9 M12 18 L15 15" stroke="#fff" stroke-width="2"/><circle cx="16" cy="5" r="3" fill="#ff3aa0"/><circle cx="24" cy="5" r="3" fill="#ff3aa0"/></svg>',
   rocket: '<svg viewBox="0 0 40 40"><path d="M8 32 L14 26 M26 6 C32 4 36 8 34 14 L20 28 L12 20 Z" stroke="#ffb02a" stroke-width="3" fill="#c0261f"/><circle cx="25" cy="15" r="3" fill="#fff"/><path d="M12 28 L6 34 M10 24 L4 26 M16 30 L14 36" stroke="#ff8a1a" stroke-width="2.5"/></svg>',
   marbles: '<svg viewBox="0 0 40 40"><circle cx="13" cy="25" r="7" fill="#4fb0ff"/><circle cx="27" cy="26" r="7" fill="#ff5a7a"/><circle cx="20" cy="13" r="7" fill="#6bff8a"/><circle cx="11" cy="22" r="2" fill="#fff"/><circle cx="25" cy="23" r="2" fill="#fff"/><circle cx="18" cy="10" r="2" fill="#fff"/></svg>',
   glue: '<svg viewBox="0 0 40 40"><rect x="12" y="14" width="16" height="22" rx="3" fill="#f6f2e6"/><rect x="12" y="20" width="16" height="8" fill="#f08a1a"/><path d="M16 14 L20 4 L24 14 Z" fill="#f08a1a"/></svg>',

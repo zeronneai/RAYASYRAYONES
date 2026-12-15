@@ -213,6 +213,7 @@ export const ITEM_INFO = {
   trap: { name: 'RATONERA', color: 0xc89a5e, hint: 'Déjala atrás: voltea al que la pise' },
   repair: { name: 'BLINDAJE', color: 0x38c75a, hint: 'Repara tu carrito' },
   turbo: { name: 'TURBO', color: 0x2a9df4, hint: 'Llena la barra de turbo' },
+  shield: { name: 'CELOFÁN', color: 0xff6ad5, hint: '7 s invencible: nada te daña y a quien toques sale volando' },
 };
 function textSprite(text, color) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64;
@@ -224,6 +225,15 @@ function textSprite(text, color) {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false, transparent: true }));
   sp.scale.set(2.4, 0.6, 1);
   return sp;
+}
+// Envoltura de celofán brillante (premio y efecto sobre el carrito)
+export function celofan(r) {
+  const geo = new THREE.IcosahedronGeometry(r, 2);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) { const k = 1 + (Math.sin(i * 12.9898) * 43758.5453 % 1) * 0.12; pos.setXYZ(i, pos.getX(i) * k, pos.getY(i) * k, pos.getZ(i) * k); }
+  geo.computeVertexNormals();
+  const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, emissive: 0xff6ad5, emissiveIntensity: 0.25, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.45, iridescence: 1, iridescenceIOR: 1.6, flatShading: true, depthWrite: false, side: THREE.DoubleSide });
+  return new THREE.Mesh(geo, m);
 }
 export function buildItemModel(kind) {
   const g = new THREE.Group();
@@ -248,6 +258,10 @@ export function buildItemModel(kind) {
     g.add(box(0.12, 0.7, 0.08, m));
     const h = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.06, 6, 12, Math.PI * 1.5), m); h.position.y = 0.42; h.rotation.z = Math.PI * 0.75; g.add(h);
     const cr = box(0.36, 0.1, 0.1, plainMat(0x38c75a, 0.5), 0, -0.1, 0.1); g.add(cr, box(0.1, 0.36, 0.1, plainMat(0x38c75a, 0.5), 0, -0.1, 0.1));
+  } else if (kind === 'shield') {
+    g.add(celofan(0.42));
+    const bow = plainMat(0xff3aa0, 0.4);
+    for (const sg of [-1, 1]) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.04, 6, 12), bow); t.position.set(sg * 0.12, 0.45, 0); t.scale.set(1, 0.6, 1); g.add(t); }
   } else if (kind === 'turbo') {
     const bat = cyl(0.2, 0.2, 0.65, toyMat('#222222', 0.4)); g.add(bat);
     const band = cyl(0.205, 0.205, 0.25, toyMat('#2a9df4', 0.4)); band.position.y = 0.15; g.add(band);

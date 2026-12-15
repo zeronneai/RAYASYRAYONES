@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Track } from './track.js';
 import { buildKitchen, collide } from './world.js';
 import { Vehicle, VEHICLES } from './vehicle.js';
-import { buildWindup, buildSoldier, buildBookTower, buildTurret, buildTrap, buildPickup, buildGate, buildVacuum, buildCan, plainMat, toyMat, ITEM_INFO } from './models.js';
+import { buildWindup, buildSoldier, buildBookTower, buildTurret, buildTrap, buildPickup, buildGate, buildVacuum, buildCan, plainMat, toyMat, ITEM_INFO, celofan } from './models.js';
 import { labelTex, toTex } from './textures.js';
 import { Particles } from './fx.js';
 import { input, pollInput } from './input.js';
@@ -129,6 +129,7 @@ export class Game {
     model.group.traverse(o => { if (o.isMesh) o.castShadow = true; });
     const p = this.player = new Vehicle(def, model, this.track, this.world);
     p.isPlayer = true; this.tuneVehicle(p, true);
+    p.shield = 0;
     this.combo = 0; this.lastDerribo = -9; this.lapStart = 0; this.bestLap = Infinity; this.wrongT = 0;
     const L = this.track.L;
 
@@ -234,6 +235,13 @@ export class Game {
         this.pickups.push({ kind, mesh: m, pos, timer: 0 });
       });
     });
+    // Premio raro: Celofán arriba de la plataforma de libros (premio por subir las escaleras)
+    {
+      const s = 0.075 * L;
+      const pos = this.track.pointAt(s, 0); pos.y = this.track.heightAt(s) + 1.2;
+      const m = buildPickup('shield'); m.position.copy(pos); this.dyn.add(m);
+      this.pickups.push({ kind: 'shield', mesh: m, pos, timer: 0, respawn: 30 });
+    }
   }
 
   spawnVacuum() {
@@ -427,7 +435,24 @@ export class Game {
       this.enemies.push({ kind: 'trap', owner: 'player', mesh: t.group, bar: t.bar, pos: new V(behind.x, 0.4, behind.z), r: 1.3, hp: 1, alive: true, armed: true, timer: 0, pts: 0, arm: 0.6 });
       sfx('snap'); this.hud.msg('¡RATONERA PUESTA!');
     }
+    else if (it.kind === 'shield') {
+      p.shield = 7;
+      if (!this.shieldMesh) { this.shieldMesh = celofan(1.6); this.shieldMesh.scale.set(1, 0.75, 1.35); }
+      p.mesh.add(this.shieldMesh); this.shieldMesh.position.set(0, 0.6, 0);
+      sfx('win'); this.hud.center('¡CELOFÁN!', 'go'); this.hud.msg('7 SEGUNDOS INVENCIBLE', 'gate');
+    }
     if (it.n <= 0) this.item = null;
+  }
+  updateShield(dt) {
+    const p = this.player;
+    if (!(p.shield > 0)) return;
+    p.shield -= dt;
+    const m = this.shieldMesh;
+    m.rotation.y += dt * 3; m.material.emissive.setHSL((this.t * 0.8) % 1, 1, 0.5);
+    m.visible = p.shield > 1.5 || Math.floor(p.shield * 8) % 2 === 0; // parpadea al final
+    if (Math.random() < 0.5) this.fx.spawn(new V(p.pos.x, p.y + 0.8, p.pos.z), 1, 0xffffff, 3, 0.3, 0.08, 0, 0.6);
+    p.turbo = Math.min(1, p.turbo + dt * 0.05);
+    if (p.shield <= 0) { p.mesh.remove(m); this.hud.msg('SE ACABÓ EL CELOFÁN'); }
   }
 
   updateHazards(dt) {
@@ -440,6 +465,7 @@ export class Game {
       for (const v of [this.player, ...this.rivals]) {
         if (v.alive === false || v.wrecked > 0 || v.air) continue;
         if (Math.hypot(v.pos.x - h.pos.x, v.pos.z - h.pos.z) > h.r) continue;
+        if (v.shield > 0) continue;
         if (h.kind === 'glue') { v.vel.multiplyScalar(Math.exp(-3.2 * dt)); if (!v.isPlayer) v.lastHit = this.time; }
         else if (h.kind === 'marbles' && (v.hazCd || 0) < this.time) {
           v.hazCd = this.time + 1.2; v.spin = 0.55; v.stun = 0.6; v.vel.multiplyScalar(0.65);
@@ -452,6 +478,7 @@ export class Game {
   // ---------- Daño ----------
   damageVehicle(v, dmg, byPlayer) {
     if (v.wrecked > 0 || dmg <= 0) return;
+    if (v.shield > 0) { this.fx.spawn(new V(v.pos.x, v.y + 0.8, v.pos.z), 6, 0xff6ad5, 5, 0.3, 0.12, -6); return; }
     v.hp -= dmg;
     if (v.isPlayer) {
       this.hud.flash(); this.shake = Math.max(this.shake, 0.35); sfx('hurt');
@@ -487,6 +514,7 @@ export class Game {
   snapTrap(e, v) {
     e.armed = false; e.timer = 7; e.bar.rotation.x = 0; sfx('snap');
     e.bar.rotation.x = -Math.PI * 0.95;
+    if (v && v.shield > 0) { this.hud.msg('¡EL CELOFÁN TE SALVÓ!', 'gate'); v = null; }
     if (v) {
       v.stun = 1.0; v.spin = 0.7; v.air = true; v.vy = 7; v.vel.multiplyScalar(0.35);
       const mine = e.owner === 'player';
@@ -672,6 +700,7 @@ export class Game {
     this.updateBullets(dt);
     this.updatePickups(dt);
     this.updateHazards(dt);
+    this.updateShield(dt);
     this.animateProps(dt);
     // Choques con objetos de la cocina
     for (const v of [p, ...this.rivals]) {
@@ -714,6 +743,14 @@ export class Game {
       if (rv < 0) {
         const imp = -rv * 0.9;
         a.vel.x -= nx * imp; a.vel.z -= nz * imp; b.vel.x += nx * imp; b.vel.z += nz * imp;
+        const sh = a.shield > 0 ? a : b.shield > 0 ? b : null;
+        if (sh) {
+          const o = sh === a ? b : a;
+          o.air = true; o.vy = 9; o.spin = 0.8; o.stun = 1; o.vel.x += (o === b ? nx : -nx) * 18; o.vel.z += (o === b ? nz : -nz) * 18;
+          o.lastHit = this.time; this.damageVehicle(o, 35, true); sfx('boom');
+          this.fx.spawn(new V(o.pos.x, o.y + 0.6, o.pos.z), 16, 0xff6ad5, 8, 0.4, 0.15, -8);
+          continue;
+        }
         if (-rv > 6) {
           const dmg = (-rv - 6) * 1.1;
           const pl = a.isPlayer ? a : b.isPlayer ? b : null;
@@ -822,7 +859,7 @@ export class Game {
       } else if (!dead && b.owner === 'enemy' && !this.fpsOn) {
         if (p.wrecked <= 0 && Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z) < 1.2 && Math.abs(b.pos.y - (p.y + 0.6)) < 1.4) {
           this.damageVehicle(p, b.dmg, false); dead = true;
-          if (b.kind === 'band') { p.vel.multiplyScalar(0.7); p.spin = 0.15; }
+          if (b.kind === 'band' && !(p.shield > 0)) { p.vel.multiplyScalar(0.7); p.spin = 0.15; }
           this.fx.spawn(b.pos, 8, 0xff8a50, 5, 0.25, 0.12, -10);
         }
       }
@@ -853,9 +890,9 @@ export class Game {
     for (const pk of this.pickups) {
       if (pk.timer > 0) { pk.timer -= dt; if (pk.timer <= 0) pk.mesh.visible = true; continue; }
       if (p.wrecked <= 0 && Math.hypot(p.pos.x - pk.pos.x, p.pos.z - pk.pos.z) < 2 && Math.abs(p.y + 0.5 - pk.pos.y) < 2) {
-        pk.timer = 9; pk.mesh.visible = false; sfx('pickup');
+        pk.timer = pk.respawn || 9; pk.mesh.visible = false; sfx('pickup');
         const info = ITEM_INFO[pk.kind];
-        if (['rocket', 'marbles', 'glue', 'trap'].includes(pk.kind)) {
+        if (['rocket', 'marbles', 'glue', 'trap', 'shield'].includes(pk.kind)) {
           if (this.item && this.item.kind === pk.kind) this.item.n = Math.min(3, this.item.n + 1); else this.item = { kind: pk.kind, n: 1 };
           this.hud.msg(`${info.name}: ${info.hint}`, 'gate');
         }
