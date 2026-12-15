@@ -44,30 +44,30 @@ export function setupInput(canvas) {
     b.addEventListener('mousedown', on); b.addEventListener('mouseup', off); b.addEventListener('mouseleave', off);
   });
 
-  // Dirección: deslizar el dedo en cualquier parte de la mitad izquierda
+  // Dirección: joystick circular (aparece donde pones el dedo en la mitad izquierda)
   const zone = document.getElementById('steerzone');
   const zKnob = zone.querySelector('.sz-knob'), zBase = zone.querySelector('.sz-base');
-  let zId = null, zx = 0;
-  const range = () => Math.max(46, Math.min(innerWidth, innerHeight) * 0.17);
+  let zId = null, zx = 0, zy = 0;
   const zMove = (t) => {
-    const R = range();
-    let dx = t.clientX - zx;
-    // el origen sigue al dedo para que cambiar de lado sea rápido
-    if (Math.abs(dx) > R) { zx = t.clientX - Math.sign(dx) * R; dx = Math.sign(dx) * R; zBase.style.left = (zx) + 'px'; }
-    const f = dx / R;
-    touchAxis.steer = Math.sign(f) * Math.min(1, Math.max(0, Math.abs(f) - 0.06) / 0.94);
-    zKnob.style.left = t.clientX + 'px';
+    const R = zBase.offsetWidth / 2;
+    let dx = t.clientX - zx, dy = t.clientY - zy;
+    const l = Math.hypot(dx, dy); if (l > R) { dx *= R / l; dy *= R / l; }
+    const f = dx / (R * 0.85);
+    touchAxis.steer = Math.sign(f) * Math.min(1, Math.max(0, Math.abs(f) - 0.08) / 0.92);
+    zKnob.style.transform = `translate(${dx}px,${dy}px)`;
   };
   zone.addEventListener('touchstart', (e) => {
     e.preventDefault(); input.touch = true;
     if (zId !== null) return;
-    const t = e.changedTouches[0]; zId = t.identifier; zx = t.clientX;
+    const t = e.changedTouches[0]; zId = t.identifier;
+    const r = zone.getBoundingClientRect(), R = zBase.offsetWidth / 2;
+    zx = Math.max(r.left + R + 6, t.clientX); zy = Math.min(r.bottom - R - 6, Math.max(r.top + R, t.clientY));
     zone.classList.add('on');
-    zBase.style.left = zx + 'px'; zBase.style.top = zKnob.style.top = t.clientY + 'px'; zKnob.style.left = zx + 'px';
+    zBase.style.left = (zx - r.left - R) + 'px'; zBase.style.top = (zy - r.top - R) + 'px'; zBase.style.bottom = 'auto';
     zMove(t);
   }, { passive: false });
   addEventListener('touchmove', (e) => { for (const t of e.changedTouches) if (t.identifier === zId) zMove(t); }, { passive: false });
-  const zEnd = (e) => { for (const t of e.changedTouches) if (t.identifier === zId) { zId = null; touchAxis.steer = 0; zone.classList.remove('on'); } };
+  const zEnd = (e) => { for (const t of e.changedTouches) if (t.identifier === zId) { zId = null; touchAxis.steer = 0; zone.classList.remove('on'); zKnob.style.transform = ''; zBase.style.left = zBase.style.top = zBase.style.bottom = ''; } };
   addEventListener('touchend', zEnd); addEventListener('touchcancel', zEnd);
 
   // Dirección inclinando el celular (como volante)

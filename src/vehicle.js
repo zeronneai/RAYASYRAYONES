@@ -3,7 +3,7 @@ import { buildJeep, buildTank, buildWindup, buildHotrod, applySkin } from './mod
 import { surfaceAt, bumpHit } from './world.js';
 
 // Tamaño de los carritos respecto a la cocina (como en la hoja de referencia)
-export const VS = 1.5;
+export const VS = 1.9;
 
 export const VEHICLES = {
   jeep: { name: 'Jeep de Asalto', tag: 'JEEP DE ASALTO', build: () => applySkin('jeep', buildJeep()), top: 27, accel: 22, grip: 8.5, handling: 2.4, hp: 100, fireRate: 9, dmg: 6, bulletSpeed: 95, spread: 0.035, weapon: 'Ametralladora', desc: 'Balanceado. Soldadito artillero con ametralladora.' },

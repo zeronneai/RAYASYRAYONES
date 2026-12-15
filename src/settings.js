@@ -27,5 +27,5 @@ export const DIFF = [
 ];
 export const SPEED = [0.85, 1, 1.15];
 export const ASSIST = [{ steer: 5, grip: 1.35 }, { steer: 8, grip: 1.15 }, { steer: 16, grip: 1.0 }];
-export const CAM = [{ back: 6.4, up: 2.5 }, { back: 8.6, up: 3.3 }, { back: 4.9, up: 1.9 }];
+export const CAM = [{ back: 5.4, up: 1.75 }, { back: 7.6, up: 2.7 }, { back: 4.3, up: 1.4 }];
 export const diff = () => DIFF[settings.diff];

@@ -148,7 +148,7 @@ export class Game {
     if (M.online) {
       // Carrera en línea: un lugar de salida por jugador
       const order = M.order, me = order.indexOf(this.net.id);
-      const slot = (i) => [-(Math.floor(i / 2) * 6 + 7), (i % 2 ? -2.2 : 2.2)];
+      const slot = (i) => [-(Math.floor(i / 2) * 7.6 + 8.5), (i % 2 ? -2.7 : 2.7)];
       p.place(L + slot(me)[0], slot(me)[1]); p.lap = -1;
       const cols = ['#ff5a3a', '#3a9dff', '#ffd23a', '#6bff8a'];
       order.forEach((id, i) => {
@@ -167,7 +167,7 @@ export class Game {
     } else if (M.type === 'race' || M.type === 'vacuum') {
       const n = M.rivals;
       const slots = [];
-      for (let i = 0; i <= n; i++) slots.push([-(Math.floor(i / 2) * 6 + 7), (i % 2 ? -2.2 : 2.2)]);
+      for (let i = 0; i <= n; i++) slots.push([-(Math.floor(i / 2) * 7.6 + 8.5), (i % 2 ? -2.7 : 2.7)]);
       const ps = M.type === 'vacuum' ? 0 : Math.min(n, 3);
       p.place(L + slots[ps][0], slots[ps][1]);
       let k = 0;
@@ -727,7 +727,7 @@ export class Game {
     const dprog = p.progress() - r.progress();
     // La Pandilla de Cuerda: cierra el paso y embiste
     if (dist < 10 && p.wrecked <= 0 && !this.fpsOn) {
-      if (dprog < 0 && dprog > -10) lane = clamp(p.near.lat, -2.6, 2.6); // bloquea al que viene detrás
+      if (dprog < 0 && dprog > -10) lane = clamp(p.near.lat, -3.6, 3.6); // bloquea al que viene detrás
       else if (Math.abs(dprog) < 3) lane = p.near.lat + (p.near.lat > r.near.lat ? 1.2 : -1.2) * 0; // embiste de lado
     }
     const look = r.near.s + 7 + Math.max(0, r.speed) * 0.35;
@@ -1191,7 +1191,7 @@ export class Game {
     const p = this.player, cam = this.camera;
     this.camHeading += wrapA(p.heading - this.camHeading) * Math.min(1, dt * 5);
     const cs = CAM[settings.cam];
-    const back = cs.back * 1.12 + Math.max(0, p.speed) * 0.03, up = cs.up * 1.15;
+    const back = cs.back + Math.max(0, p.speed) * 0.022, up = cs.up;
     const want = tmpV.set(p.pos.x - Math.sin(this.camHeading) * back, p.y + up, p.pos.z - Math.cos(this.camHeading) * back);
     this.camPos.lerp(want, Math.min(1, dt * 9));
     cam.position.copy(this.camPos);
@@ -1199,8 +1199,8 @@ export class Game {
       cam.position.x += (Math.random() - 0.5) * this.shake; cam.position.y += (Math.random() - 0.5) * this.shake; cam.position.z += (Math.random() - 0.5) * this.shake;
       this.shake = Math.max(0, this.shake - dt * 1.6);
     }
-    cam.lookAt(p.pos.x + Math.sin(this.camHeading) * 5, p.y + 0.9 * VS, p.pos.z + Math.cos(this.camHeading) * 5);
-    const fov = 66 + Math.max(0, p.speed) * 0.35 + (p.turboOn ? 8 : 0);
+    cam.lookAt(p.pos.x + Math.sin(this.camHeading) * 9, p.y + 0.62 * VS, p.pos.z + Math.cos(this.camHeading) * 9);
+    const fov = 58 + Math.max(0, p.speed) * 0.3 + (p.turboOn ? 8 : 0);
     cam.fov += (fov - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix();
   }
 

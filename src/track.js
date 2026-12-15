@@ -7,7 +7,7 @@ const PTS = [[0, -30], [30, -32], [48, -20], [52, 0], [45, 22], [25, 32], [5, 28
 
 export class Track {
   constructor(scale = 1.6) {
-    this.halfW = 4.6;
+    this.halfW = 5.4;
     const pts = PTS.map(([x, z]) => new V(x * scale, 0, z * scale));
     const curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
     const N = this.N = 900;

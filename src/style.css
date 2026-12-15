@@ -230,14 +230,15 @@ body.touch #hud-weapon .key { display: none; }
 @media (max-width: 900px), (max-height: 520px) { #online .code b { font-size: 40px; } #o-players div { font-size: 14px; padding: 4px 10px; } }
 
 /* ---------- Controles táctiles v3: acelera solo, dirección deslizando ---------- */
-#steerzone { pointer-events: auto; position: absolute; left: 0; top: 24%; bottom: 0; width: 46%; }
+#steerzone { pointer-events: auto; position: absolute; left: 0; top: 30%; bottom: 0; width: 44%; }
 body.tiltsteer #steerzone { display: none; }
-#steerzone .sz-base, #steerzone .sz-knob { position: fixed; display: none; pointer-events: none; transform: translate(-50%, -50%); }
-#steerzone.on .sz-base, #steerzone.on .sz-knob { display: block; }
-#steerzone .sz-base { width: 150px; height: 12px; border-radius: 6px; background: rgba(255,255,255,.22); box-shadow: 0 0 0 2px rgba(0,0,0,.25); }
-#steerzone .sz-knob { width: 58px; height: 58px; border-radius: 50%; background: rgba(255,255,255,.55); border: 3px solid rgba(255,255,255,.85); box-shadow: 0 3px 12px rgba(0,0,0,.45); }
-#steerzone .sz-hint { position: absolute; left: calc(18px + env(safe-area-inset-left)); bottom: 16px; font-size: 13px; letter-spacing: 1px; color: rgba(255,255,255,.75); background: rgba(10,12,16,.35); padding: 6px 12px; border-radius: 20px; border: 2px dashed rgba(255,255,255,.35); transition: opacity .3s; }
-#steerzone.on .sz-hint, body.steered #steerzone .sz-hint { opacity: 0; }
+#steerzone .sz-base { position: absolute; left: calc(26px + env(safe-area-inset-left)); bottom: 18px; width: 150px; height: 150px; border-radius: 50%; pointer-events: none;
+  border: 3px solid rgba(255,255,255,.5); background: radial-gradient(circle, rgba(255,255,255,.08) 0 45%, rgba(10,14,20,.42) 70%); box-shadow: 0 4px 16px rgba(0,0,0,.35); }
+#steerzone .sz-base span { position: absolute; top: 50%; transform: translateY(-50%); font-size: 18px; color: rgba(255,255,255,.6); }
+#steerzone .sz-base span:first-child { left: 12px; } #steerzone .sz-base span:nth-child(2) { right: 12px; }
+#steerzone .sz-knob { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff, rgba(220,226,235,.85)); box-shadow: 0 3px 12px rgba(0,0,0,.5); }
+#steerzone.on .sz-base { border-color: rgba(255,207,90,.8); }
+@media (max-height: 420px) { #steerzone .sz-base { width: 128px; height: 128px; bottom: 12px; } #steerzone .sz-knob { width: 56px; height: 56px; margin: -28px 0 0 -28px; } }
 #tiltind { display: none; position: absolute; top: 8px; left: 50%; width: 150px; height: 8px; margin-left: -75px; border-radius: 4px; background: rgba(255,255,255,.2); }
 body.tiltsteer #tiltind { display: block; }
 #tiltind i { position: absolute; left: 50%; top: -4px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: #ffcf5a; }
