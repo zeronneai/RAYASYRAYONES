@@ -10,6 +10,7 @@ import { sfx, setEngine, setVacuum, initAudio } from './audio.js';
 import { FPS } from './fps.js';
 import { MISSIONS } from './missions.js';
 import { Post } from './post.js';
+import { buildKitchenDecor } from './kitchen.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { settings, diff, SPEED, ASSIST, CAM } from './settings.js';
 
@@ -31,26 +32,27 @@ export class Game {
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
     r.outputColorSpace = THREE.SRGBColorSpace;
     const scene = this.scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xcbb89a);
-    scene.fog = new THREE.Fog(0xcbb89a, 120, 330);
+    scene.background = new THREE.Color(0xd8d2c8);
+    scene.fog = new THREE.Fog(0xd8d2c8, 160, 420);
     this.camera = new THREE.PerspectiveCamera(68, 1, 0.08, 700);
     scene.add(this.camera);
     // Luz: ventana cálida + ambiente de cocina
-    scene.add(new THREE.HemisphereLight(0xfff3dc, 0x6b5a45, 0.95));
+    scene.add(new THREE.HemisphereLight(0xf4f6ff, 0x8a7f72, 0.75));
     // reflejos suaves (ambiente de cuarto) para pintura, cromo y plástico
     const pm = new THREE.PMREMGenerator(r);
     scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.35;
-    const sun = this.sun = new THREE.DirectionalLight(0xffe2b0, 2.6);
+    const sun = this.sun = new THREE.DirectionalLight(0xfff0dc, 2.4);
     sun.castShadow = true; sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
     const sc = sun.shadow.camera; sc.left = -45; sc.right = 45; sc.top = 45; sc.bottom = -45; sc.near = 1; sc.far = 400;
     sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
     scene.add(sun, sun.target);
-    const lamp = new THREE.PointLight(0xffc98a, 600, 160, 1.6); lamp.position.set(-40, 70, 60); scene.add(lamp);
+    const lamp = new THREE.PointLight(0xffe2bf, 380, 170, 1.5); lamp.position.set(-40, 50, 60); scene.add(lamp);
 
     this.track = new Track(1.6);
     this.track.buildMeshes(scene);
     this.world = buildKitchen(scene, this.track);
     this.staticColliders = this.world.colliders.slice();
+    this.kitchenReady = buildKitchenDecor(scene, this.world, r).then((extra) => { this.staticColliders.push(...extra); }).catch((e) => console.error('cocina', e));
     this.fx = new Particles(scene);
     this.fpsCtl = new FPS(this.camera);
     this.dyn = null;

@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { HorizontalTiltShiftShader } from 'three/examples/jsm/shaders/HorizontalTiltShiftShader.js';
 import { VerticalTiltShiftShader } from 'three/examples/jsm/shaders/VerticalTiltShiftShader.js';
@@ -18,7 +19,7 @@ const GradeShader = {
       vec3 c = texture2D(tDiffuse, vUv).rgb;
       float l = dot(c, vec3(0.299,0.587,0.114));
       c = mix(vec3(l), c, 1.12);                       // un poco más de color
-      c *= vec3(1.04, 1.0, 0.93);                       // cálido
+      c *= vec3(1.015, 1.0, 0.975);                    // apenas cálido
       c = mix(c, c*c*(3.0-2.0*c), 0.25);                // contraste suave
       vec2 d = vUv - 0.5; c *= 1.0 - vig * dot(d, d) * 2.2;
       c += (h(vUv * 900.0) - 0.5) * grain;
@@ -31,6 +32,14 @@ export class Post {
     this.renderer = renderer; this.enabled = true;
     const c = this.composer = new EffectComposer(renderer);
     c.addPass(new RenderPass(scene, camera));
+    // sombras de contacto (oclusión ambiental) en compu; en celular cuesta mucho
+    this.mobile = matchMedia('(pointer: coarse)').matches;
+    if (!this.mobile) {
+      this.ao = new GTAOPass(scene, camera, innerWidth, innerHeight);
+      this.ao.updateGtaoMaterial({ radius: 3.2, distanceExponent: 1.6, thickness: 6, scale: 1.15, samples: 12 });
+      this.ao.blendIntensity = 0.95;
+      c.addPass(this.ao);
+    }
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.12, 0.3, 1.0); c.addPass(this.bloom);
     this.hts = new ShaderPass(HorizontalTiltShiftShader); this.vts = new ShaderPass(VerticalTiltShiftShader);
     c.addPass(this.hts); c.addPass(this.vts);

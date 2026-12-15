@@ -1,0 +1,6 @@
+Modelos 3D, texturas y HDRI: Poly Haven (https://polyhaven.com), licencia CC0 (dominio público).
+Modelos: dining_table, painted_wooden_chair_01, wooden_stool_02, electric_stove, vintage_microwave, metal_trash_can,
+plastic_broom, potted_plant_01, potted_plant_02, jug_01, wooden_cutting_board, lemon, croissant, long_life_food,
+rubber_duck_toy, pot_enamel_01, vintage_electric_kettle, wall_clock, wicker_basket_01, plastic_bottle_gallon,
+wooden_spoon, yellow_onion, multi_cleaner_bottle, painted_wooden_cabinet, painted_wooden_shelves, plastic_crate_01, wooden_bowl_01.
+Texturas: interior_tiles, painted_plaster_wall, marble_01. HDRI: small_empty_room_1.
