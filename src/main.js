@@ -17,7 +17,7 @@ const vehIds = Object.keys(VEHICLES);
 let vehIdx = Math.max(0, vehIds.indexOf(save.veh));
 let current = null;
 
-const screens = ['menu', 'garage', 'missions', 'results', 'pause'];
+const screens = ['menu', 'garage', 'missions', 'results', 'pause', 'brief'];
 function show(name) {
   screens.forEach(s => $(s).classList.toggle('hidden', s !== name));
   if (['menu', 'garage', 'missions'].includes(name)) { game.state = name; hud.show(false); hud.mode('menu'); }
@@ -25,7 +25,7 @@ function show(name) {
 
 const ui = {
   togglePause() {
-    if (game.state === 'paused') { game.state = game._prevState; $('pause').classList.add('hidden'); if (game.fpsOn && !input.touch) canvas.requestPointerLock?.(); }
+    if (game.state === 'paused') { game.state = game._prevState; $('pause').classList.add('hidden'); if (game.fpsOn && !input.touch) try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch {} }
     else { game._prevState = game.state; game.state = 'paused'; $('pause').classList.remove('hidden'); setEngine(0, false); setVacuum(0); if (document.pointerLockElement) document.exitPointerLock(); }
   },
   showResults(r) {
@@ -86,10 +86,25 @@ function openMissions() {
   $('m-list').innerHTML = cards.join('');
   $('m-list').querySelectorAll('.mcard[data-id]').forEach(el => {
     if (el.classList.contains('locked')) return;
-    el.onclick = () => startMission(el.dataset.id);
+    el.onclick = () => briefMission(el.dataset.id);
   });
 }
 $('m-back').onclick = openGarage;
+
+function briefMission(id) {
+  current = id;
+  const m = MISSIONS.find(x => x.id === id);
+  $('b-num').textContent = `MISIÓN ${m.num} · ${VEHICLES[vehIds[vehIdx]].tag}`;
+  $('b-name').textContent = m.name;
+  $('b-desc').textContent = m.desc;
+  $('b-tips').innerHTML = m.tips.map(t => `<li>${t}</li>`).join('');
+  $('b-ctrl').innerHTML = input.touch
+    ? '<b>Celular:</b> ◀ ▶ para girar · ACEL / FRENO · FUEGO apunta solo · TURBO · 🚀 cohete' + (m.type === 'assault' ? '<br><b>A pie:</b> joystick izquierdo para moverte, arrastra a la derecha para apuntar, FUEGO y RECARGAR' : '')
+    : '<b>Compu:</b> W A S D o flechas · ESPACIO dispara (apunta solo) · SHIFT turbo · E cohete · R reaparecer · ESC pausa' + (m.type === 'assault' ? '<br><b>A pie:</b> W A S D moverte · mouse apuntar (clic para fijar el mouse) · clic disparar · R recargar · SHIFT correr' : '');
+  show('brief');
+}
+$('b-back').onclick = openMissions;
+$('b-go').onclick = () => startMission(current);
 
 function startMission(id) {
   current = id;
@@ -97,7 +112,7 @@ function startMission(id) {
   game.start(id, vehIds[vehIdx]);
 }
 $('r-retry').onclick = () => startMission(current);
-$('r-next').onclick = () => { const m = MISSIONS.find(x => x.id === current); const n = MISSIONS.find(x => x.num === m.num + 1); if (n) startMission(n.id); };
+$('r-next').onclick = () => { const m = MISSIONS.find(x => x.id === current); const n = MISSIONS.find(x => x.num === m.num + 1); if (n) briefMission(n.id); };
 $('r-menu').onclick = () => { game.clear(); openMissions(); };
 $('p-resume').onclick = () => ui.togglePause();
 $('p-restart').onclick = () => { $('pause').classList.add('hidden'); startMission(current); };
@@ -108,7 +123,7 @@ const markTouch = () => { input.touch = true; document.body.classList.add('touch
 addEventListener('touchstart', markTouch, { once: true, passive: true });
 if (matchMedia('(pointer: coarse)').matches) markTouch();
 // En compu: clic para apuntar en primera persona
-canvas.addEventListener('click', () => { if (game.fpsOn && game.state === 'playing' && !input.touch) canvas.requestPointerLock?.(); });
+canvas.addEventListener('click', () => { if (game.fpsOn && game.state === 'playing' && !input.touch) try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch {} });
 addEventListener('blur', () => { if (game.state === 'playing' || game.state === 'countdown') ui.togglePause(); });
 
 show('menu');

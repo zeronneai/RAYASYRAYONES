@@ -20,7 +20,7 @@ export function setupInput(canvas) {
   canvas.addEventListener('mousedown', (e) => { if (e.button === 0) mouseDown = true; });
   addEventListener('mouseup', () => { mouseDown = false; });
   addEventListener('mousemove', (e) => {
-    if (document.pointerLockElement === canvas) { input.lookDX += e.movementX; input.lookDY += e.movementY; }
+    if (document.pointerLockElement === canvas || (mouseDown && input.fpsMode)) { input.lookDX += e.movementX; input.lookDY += e.movementY; }
   });
   document.addEventListener('pointerlockchange', () => { input.locked = document.pointerLockElement === canvas; });
 
@@ -72,7 +72,7 @@ export function pollInput() {
   const down = k('ArrowDown', 'KeyS') || touchKeys.has('brake');
   input.steer = (right ? 1 : 0) - (left ? 1 : 0);
   input.throttle = (up ? 1 : 0) - (down ? 1 : 0);
-  input.fire = k('Space', 'KeyJ') || touchKeys.has('fire') || (mouseDown && input.locked) || !!input.forceFire;
+  input.fire = k('Space', 'KeyJ') || touchKeys.has('fire') || (mouseDown && (input.locked || input.fpsMode)) || !!input.forceFire;
   input.turbo = k('ShiftLeft', 'ShiftRight', 'KeyK') || touchKeys.has('turbo');
   input.rocket = once.has('KeyE') || once.has('KeyL') || once.has('Trocket');
   input.reset = once.has('KeyR') && !input.fpsMode || once.has('Treset');

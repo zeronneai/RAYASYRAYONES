@@ -2,10 +2,11 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <meta name="theme-color" content="#14110e" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>RAYONES: Carrera de Combate</title>
+  <meta name="claude:search" content="Juego 3D de carreras de combate con carritos de juguete rayados que corren y se disparan por una cocina gigante. Eliges vehículo en el garaje y juegas misiones distintas: carrera contra carritos de cuerda, contrarreloj con fase a pie en primera persona y huida de una aspiradora. Arcade de carreras con armas, estilo juguetes." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./src/style.css" />
@@ -99,6 +100,18 @@
     </div>
   </div>
 
+  <!-- Instrucciones de la misión -->
+  <div id="brief" class="screen hidden">
+    <div class="panel brief">
+      <div class="n" id="b-num"></div>
+      <h1 id="b-name"></h1>
+      <p id="b-desc"></p>
+      <ul id="b-tips"></ul>
+      <div id="b-ctrl"></div>
+      <div class="btns row"><button id="b-back">ATRÁS</button><button class="big" id="b-go">¡ARRANCAR!</button></div>
+    </div>
+  </div>
+
   <!-- Pausa -->
   <div id="pause" class="screen hidden">
     <div class="panel res">
@@ -111,6 +124,7 @@
     </div>
   </div>
 
+  <div id="intro-title" class="hidden"></div>
   <div id="rotate">Gira el celular para jugar ↻</div>
   <script type="module" src="./src/main.js"></script>
 </body>

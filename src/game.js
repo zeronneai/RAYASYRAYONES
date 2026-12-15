@@ -140,13 +140,19 @@ export class Game {
     this.hud.setPosVisible(M.type !== 'assault');
     this.hud.setVacuum(null);
     this.hud.setObjective(M.objective);
-    this.state = 'countdown'; this.countdown = 3.6; this.lastCount = 4;
+    this.state = 'intro'; this.introT = 0; this.lastCount = 4;
+    this.hud.show(false);
+    const it = document.getElementById('intro-title');
+    it.innerHTML = `<div class="t">${M.name}</div><div class="s">${M.objective}</div>`;
+    it.classList.remove('hidden');
     this.updateHud();
   }
 
   clear() {
     if (this.dyn) { this.scene.remove(this.dyn); this.dyn = null; }
     if (this.fpsOn) { this.fpsCtl.stop(); this.fpsOn = false; }
+    input.fpsMode = false;
+    document.getElementById('intro-title')?.classList.add('hidden');
     if (document.pointerLockElement) document.exitPointerLock();
     setEngine(0, false); setVacuum(0);
   }
@@ -272,7 +278,7 @@ export class Game {
 
   startFps() {
     const a = this.arena;
-    this.fpsOn = true;
+    this.fpsOn = true; input.fpsMode = true;
     this.hud.mode('fps');
     this.fpsCtl.start(new V(a.x0 + 2.5, 0, a.z1 - 2.5), Math.atan2(-1, 1) + Math.PI);
     const start = new V(a.x0 + 2.5, 0, a.z1 - 2.5);
@@ -290,7 +296,7 @@ export class Game {
     this.fpsTotal = this.soldiers.length + this.rushers;
     this.hud.msg('¡A PIE! LIMPIA LA ALACENA', 'big');
     this.hud.setObjective('ELIMINA A TODOS LOS SOLDADOS');
-    if (!input.touch && !this.mobile) this.renderer.domElement.requestPointerLock?.();
+    if (!input.touch && !this.mobile) try { this.renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch {}
   }
   addSoldier(hide, peek, rusher) {
     const m = buildSoldier('#b39b6b', rusher ? 'run' : 'stand'); m.scale.setScalar(1.45);
@@ -415,6 +421,22 @@ export class Game {
     }
     if (this.state === 'menu' || this.state === 'garage' || this.state === 'missions') {
       this.updateMenuCamera(dt);
+    } else if (this.state === 'intro') {
+      // toma de presentación: barrido de cámara alrededor de tu carrito
+      this.introT += dt;
+      const p = this.player, k = Math.min(1, this.introT / 2.8), e = k * k * (3 - 2 * k);
+      const a = p.heading + Math.PI * (1 - e) * 1.2 + Math.PI * 0.0;
+      const dist = 14 - e * 7.6, hgt = 9 - e * 6.5;
+      this.camera.position.set(p.pos.x - Math.sin(a) * dist, p.y + hgt, p.pos.z - Math.cos(a) * dist);
+      this.camera.lookAt(p.pos.x, p.y + 0.8, p.pos.z);
+      this.camera.fov = 60; this.camera.updateProjectionMatrix();
+      this.syncAll(dt);
+      if (this.introT > 2.9 || (input.fire && this.introT > 0.5)) {
+        this.state = 'countdown'; this.countdown = 3.6;
+        this.camPos.copy(this.camera.position);
+        document.getElementById('intro-title').classList.add('hidden');
+        this.hud.show(true);
+      }
     } else if (this.state === 'countdown') {
       this.countdown -= dt;
       const c = Math.ceil(this.countdown - 0.6);

@@ -155,3 +155,16 @@ h1.sec { font-size: 48px; font-style: italic; color: #f6f3ea; text-shadow: 4px 4
 @media (orientation: portrait) and (pointer: coarse) {
   #rotate { display: flex; position: fixed; inset: 0; background: #14110e; z-index: 99; align-items: center; justify-content: center; font-size: 26px; color: #ffcf5a; text-align: center; padding: 30px; }
 }
+
+.brief { max-width: 640px; width: 92%; }
+.brief .n { color: #ffcf5a; letter-spacing: 2px; font-size: 15px; }
+.brief h1 { font-size: 40px; font-style: italic; margin: 2px 0 6px; text-shadow: 3px 3px 0 #c0261f; }
+.brief p { font-size: 16px; color: #e8e2d4; margin-bottom: 10px; line-height: 1.4; }
+.brief ul { margin: 0 0 12px 18px; font-size: 15px; line-height: 1.45; color: #fff; }
+.brief li { margin-bottom: 4px; }
+#b-ctrl { font-size: 13px; color: #bfb6a2; margin-bottom: 14px; line-height: 1.5; }
+#b-ctrl b { color: #ffcf5a; }
+#intro-title { position: fixed; left: 0; right: 0; bottom: 18%; text-align: center; pointer-events: none; }
+#intro-title .t { font-size: 54px; font-weight: 700; font-style: italic; color: #f6f3ea; -webkit-text-stroke: 2px #1a1a1a; text-shadow: 5px 5px 0 #c0261f; animation: pop 2.6s forwards; }
+#intro-title .s { font-size: 20px; color: #ffcf5a; letter-spacing: 3px; animation: pop 2.6s forwards; }
+@media (max-width: 900px), (max-height: 520px) { .brief h1 { font-size: 26px; } .brief p, .brief ul { font-size: 12px; } .brief ul { margin-bottom: 6px; } #b-ctrl { font-size: 11px; margin-bottom: 8px; } #intro-title .t { font-size: 32px; } }

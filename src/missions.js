@@ -6,8 +6,9 @@ export const MISSIONS = [
     objective: 'LLEGA EN EL TOP 3', laps: 3, rivals: 5,
     snipers: [[0.13, 1], [0.27, -1], [0.46, 1], [0.6, -1], [0.79, 1], [0.92, -1]],
     turrets: [[0.19, -1], [0.53, 1], [0.86, 1]],
-    traps: [[0.22, 1.6], [0.41, -1.8], [0.63, 0.6], [0.96, -1.2]],
+    traps: [[0.22, 1.6], [0.41, -1.8], [0.63, 0.6], [0.9, -1.2]],
     pickups: [0.16, 0.49, 0.76],
+    tips: ['La Pandilla de Cuerda te cierra el paso y te embiste: derríbalos a balazos.', 'Los soldaditos en torres de libros te apuntan con láser rojo: cuando lo veas, cambia de carril.', 'Las ratoneras te voltean. Dispárales antes de pasar.', 'Sube a la plataforma de libros, baja las escaleras y vuela en las rampas de cartón.'],
   },
   {
     id: 'asalto', num: 2, type: 'assault', name: 'Asalto a la Alacena',
@@ -18,6 +19,7 @@ export const MISSIONS = [
     turrets: [[0.15, 1], [0.45, -1], [0.7, 1]],
     traps: [[0.12, 0], [0.5, 1], [0.9, -1]],
     pickups: [0.4],
+    tips: ['Aquí no hay carril: ve directo a la portería azul (la marca el rayo de luz y el minimapa).', 'Cada portería te da tiempo extra. Una pasa debajo de la mesa.', 'Al llegar a la alacena te bajas: a pie, en primera persona, tienes 60 segundos.', 'Los soldados se asoman detrás de las cajas y te marcan con láser antes de disparar. Llegan refuerzos corriendo.'],
   },
   {
     id: 'aspi', num: 3, type: 'vacuum', name: '¡La Aspiradora!',
@@ -27,6 +29,7 @@ export const MISSIONS = [
     turrets: [],
     traps: [[0.18, -1], [0.45, 1.4], [0.6, -0.8], [0.85, 1.2]],
     pickups: [0.25, 0.6],
+    tips: ['La Aspiradora se adapta a tu carrito: al principio te da ventaja y luego te iguala.', 'Cada choque, tope o alfombra te cuesta distancia. Maneja limpio.', 'Usa el turbo para sacar ventaja y los cohetes para quitar estorbos.', 'Si se traga a los rivales, mejor para ti.'],
   },
 ];
 // Lo que viene (se muestra bloqueado en el menú)
