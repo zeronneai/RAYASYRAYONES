@@ -14,7 +14,7 @@ import { buildWorkshop, setWorkshopCars } from './workshop.js';
 import { buildKitchenDecor, getModel, fitModel } from './kitchen.js';
 import { hasSoldier, makeSoldier, setSoldierMode, tickSoldier } from './soldier3d.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { settings, diff, SPEED, ASSIST, CAM } from './settings.js';
+import { settings, saveSettings, diff, SPEED, ASSIST, CAM } from './settings.js';
 
 const V = THREE.Vector3;
 const tmpV = new V(), tmpV2 = new V();
@@ -716,6 +716,10 @@ export class Game {
   update(dt) {
     this.t += dt;
     pollInput();
+    if (input.camSwitch && !this.fpsOn && (this.state === 'playing' || this.state === 'countdown')) {
+      settings.cam = (settings.cam + 1) % CAM.length; saveSettings();
+      this.hud.msg('CÁMARA: ' + ['NORMAL', 'LEJOS', 'CERCA', 'HOMBRO'][settings.cam]);
+    }
     if (input.pause && (this.state === 'playing' || this.state === 'countdown' || this.state === 'paused')) {
       this.ui.togglePause();
     }
@@ -1458,8 +1462,8 @@ export class Game {
     const p = this.player, cam = this.camera;
     this.camHeading += wrapA(p.heading - this.camHeading) * Math.min(1, dt * 5);
     const cs = CAM[settings.cam];
-    const back = cs.back + Math.max(0, p.speed) * 0.022, up = cs.up;
-    const want = tmpV.set(p.pos.x - Math.sin(this.camHeading) * back, p.y + up, p.pos.z - Math.cos(this.camHeading) * back);
+    const back = cs.back + Math.max(0, p.speed) * (cs.k ?? 0.022), up = cs.up, sd = cs.side || 0;
+    const want = tmpV.set(p.pos.x - Math.sin(this.camHeading) * back + Math.cos(this.camHeading) * sd, p.y + up, p.pos.z - Math.cos(this.camHeading) * back - Math.sin(this.camHeading) * sd);
     // que la cámara no se meta dentro de un escalón o una rampa: sube sobre el piso que tiene debajo
     { const nc = this.track.nearest(want, p.near.i); if (Math.abs(nc.lat) < this.track.halfW + 1.5) want.y = Math.max(want.y, this.track.heightAt(nc.s) + up * 0.9); }
     this.camPos.lerp(want, Math.min(1, dt * 9));
@@ -1468,8 +1472,9 @@ export class Game {
       cam.position.x += (Math.random() - 0.5) * this.shake; cam.position.y += (Math.random() - 0.5) * this.shake; cam.position.z += (Math.random() - 0.5) * this.shake;
       this.shake = Math.max(0, this.shake - dt * 1.6);
     }
-    cam.lookAt(p.pos.x + Math.sin(this.camHeading) * 9, p.y + 0.62 * VS, p.pos.z + Math.cos(this.camHeading) * 9);
-    const fov = 58 + Math.max(0, p.speed) * 0.3 + (p.turboOn ? 8 : 0);
+ const la = cs.look || 9;
+    cam.lookAt(p.pos.x + Math.sin(this.camHeading) * la + Math.cos(this.camHeading) * sd * 0.4, p.y + (cs.look ? 1.0 : 0.62) * VS, p.pos.z + Math.cos(this.camHeading) * la - Math.sin(this.camHeading) * sd * 0.4);
+    const fov = (cs.fov || 58) + Math.max(0, p.speed) * 0.3 + (p.turboOn ? 8 : 0);
     cam.fov += (fov - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix();
   }
 

@@ -465,3 +465,8 @@ body[data-mode=fps] #hud-hp { right: calc(184px + env(safe-area-inset-right)); }
 #hitdir { position: fixed; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; z-index: 30; }
 #hitdir i { position: absolute; left: -110px; top: -110px; width: 220px; height: 220px; border-radius: 50%; border-top: 10px solid rgba(255,40,20,.85); filter: blur(1px); animation: hitdir .9s ease-out forwards; }
 @keyframes hitdir { from { opacity: 1; } to { opacity: 0; } }
+
+#cambtn { pointer-events: auto; position: absolute; top: 152px; right: 32px; width: 44px; height: 36px; border-radius: 8px; border: 2px solid rgba(255,255,255,.5); background: rgba(0,0,0,.4); color: #fff; font-size: 16px; display: none; }
+body.touch #cambtn { display: block; }
+body[data-mode=fps] #cambtn { display: none !important; }
+@media (max-width: 900px), (max-height: 520px) { #cambtn { top: 118px; right: 18px; } }

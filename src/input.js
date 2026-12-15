@@ -145,6 +145,7 @@ export function pollInput() {
   input.jump = input.fpsMode && (once.has('Space') || once.has('Tjump'));
   document.body.classList.toggle('aiming', input.aim); document.body.classList.toggle('crouching', crouchOn);
   input.pause = once.has('Escape') || once.has('KeyP') || once.has('Tpause');
+  input.camSwitch = once.has('KeyC') || once.has('Tcam');
   if (!input.touch || !(input.moveX || input.moveY)) {
     if (keys.size) {
       input.moveX = (k('KeyD', 'ArrowRight') ? 1 : 0) - (k('KeyA', 'ArrowLeft') ? 1 : 0);

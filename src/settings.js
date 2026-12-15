@@ -13,7 +13,7 @@ export const OPTIONS = [
   { k: 'throttle', label: 'Acelerador (celular)', vals: ['Automático', 'Manual'], help: 'Automático: el carrito acelera solo; tú solo giras, frenas y das turbo.' },
   { k: 'steerMode', label: 'Dirección (celular)', vals: ['Deslizar', 'Inclinar cel'], help: 'Deslizar: arrastra el dedo en la mitad izquierda. Inclinar: gira el cel como volante.' },
   { k: 'autofire', label: 'Disparo automático (celular)', vals: ['No', 'Sí'], help: 'Si lo prendes, tu artillero dispara solo. Apagado: tú disparas con FUEGO (la mira se pega sola al rival de enfrente).' },
-  { k: 'cam', label: 'Cámara', vals: ['Normal', 'Lejos', 'Cerca'], help: 'Distancia de la cámara detrás del carrito.' },
+  { k: 'cam', label: 'Cámara', vals: ['Normal', 'Lejos', 'Cerca', 'Hombro'], help: 'Hombro: pegada arriba del piloto, casi primera persona. Cámbiala manejando con C o el botón 🎥.' },
   { k: 'quality', label: 'Gráficos', vals: ['Rápido', 'Bonito'], help: 'Rápido quita sombras: úsalo si se traba en el celular.' },
   { k: 'sens', label: 'Sensibilidad de mira', range: [1, 10], help: 'Para la parte a pie.' },
   { k: 'vol', label: 'Volumen', range: [0, 10], help: '' },
@@ -27,5 +27,5 @@ export const DIFF = [
 ];
 export const SPEED = [0.85, 1, 1.15];
 export const ASSIST = [{ steer: 5, grip: 1.35 }, { steer: 8, grip: 1.15 }, { steer: 16, grip: 1.0 }];
-export const CAM = [{ back: 5.4, up: 1.75 }, { back: 7.6, up: 2.7 }, { back: 4.3, up: 1.4 }];
+export const CAM = [{ back: 5.4, up: 1.75 }, { back: 7.6, up: 2.7 }, { back: 4.3, up: 1.4 }, { back: 2.4, up: 1.7, side: 0.45, look: 14, fov: 66, k: 0.008 }];
 export const diff = () => DIFF[settings.diff];
