@@ -17,6 +17,9 @@ const save = Object.assign({ unlocked: 1, stars: {}, best: {}, veh: 'jeep', cars
 const UNLOCK = { gp: 'windup', asalto: 'tank', aspi: 'hotrod' };
 const UNLOCK_BY = { windup: 'Gran Premio de la Cocina', tank: 'Asalto a la Alacena', hotrod: '¡La Aspiradora!' };
 for (const [m, c] of Object.entries(UNLOCK)) if (save.stars[m] && !save.cars.includes(c)) save.cars.push(c);
+// MODO PRUEBA (ZERO pidió abrir todo): todas las misiones y todos los carritos. Poner en false para volver a desbloquear en orden.
+const OPEN_ALL = true;
+if (OPEN_ALL) { save.unlocked = MISSIONS.length; for (const c of Object.keys(VEHICLES)) if (!save.cars.includes(c)) save.cars.push(c); }
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} };
 
 const canvas = $('c');
