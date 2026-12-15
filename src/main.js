@@ -29,7 +29,7 @@ let current = null;
 const screens = ['menu', 'garage', 'missions', 'results', 'pause', 'brief', 'settings', 'online'];
 function show(name) {
   screens.forEach(s => $(s).classList.toggle('hidden', s !== name));
-  if (['menu', 'garage', 'missions'].includes(name)) { game.state = name; hud.show(false); hud.mode('menu'); }
+  if (['menu', 'garage', 'missions'].includes(name)) { game.state = name; hud.show(false); hud.mode('menu'); if (game.envId !== 'kitchen') game.useEnv('kitchen'); }
 }
 
 const ui = {
@@ -165,7 +165,13 @@ $('b-go').onclick = () => startMission(current);
 window.__kitchenReady = game.kitchenReady;
 async function startMission(id) {
   current = id;
-  if (!game._kOk) { $('b-go').textContent = 'CARGANDO COCINA…'; await game.kitchenReady; game._kOk = true; $('b-go').textContent = '¡ARRANCAR!'; }
+  const M = MISSIONS.find(m => m.id === id), env = (M && M.env) || 'kitchen';
+  const E = game.envs[env];
+  if (!E || E.loading || !game._ok?.[env]) {
+    $('b-go').textContent = env === 'kitchen' ? 'CARGANDO COCINA…' : 'CARGANDO NIVEL…';
+    await game.prepareEnv(env); (game._ok ||= {})[env] = true; $('b-go').textContent = '¡ARRANCAR!';
+  }
+  game.useEnv(env);
   screens.forEach(s => $(s).classList.add('hidden'));
   game.start(id, vehIds[vehIdx]);
 }
@@ -220,11 +226,11 @@ $('o-go').onclick = () => {
   if (!net.host || net.players.length < 2) return;
   const order = net.players.map(p => p.id);
   net.send({ t: 'start', order });
-  game.kitchenReady.then(() => game.start(onlineMission(order), save.veh));
+  game.kitchenReady.then(() => { game.useEnv('kitchen'); game.start(onlineMission(order), save.veh); });
 };
 $('o-back').onclick = () => { net.leave(); show('menu'); };
 net.on('lobby', (players) => { if (!$('online').classList.contains('hidden')) renderLobby(players); });
-net.on('start', (d) => { game.kitchenReady.then(() => game.start(onlineMission(d.order), save.veh)); });
+net.on('start', (d) => { game.kitchenReady.then(() => { game.useEnv('kitchen'); game.start(onlineMission(d.order), save.veh); }); });
 net.on('full', () => { $('o-msg').textContent = 'Esa sala ya está llena (4 jugadores).'; net.leave(); openOnline(); });
 net.on('closed', () => { game.clear(); net.leave(); show('online'); openOnline(); $('o-msg').textContent = 'Se cayó la conexión con el anfitrión.'; });
 for (const t of ['st', 'fire', 'drop', 'knock', 'fin', 'left']) net.on(t, (d) => game.netReceive({ ...d, t }));

@@ -90,6 +90,13 @@ export class Vehicle {
     this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
     // Suelo y saltos
     const nn = this.track.nearest(this.pos, this.hint);
+    if (this.track.walled.length && Math.abs(nn.lat) > this.track.halfW - 0.35 && this.track.isWalled(nn.s)) {
+      // barandal: te regresa a la pista y pierdes la velocidad hacia afuera
+      const sg = Math.sign(nn.lat), n = this.track.normalAt(nn.s);
+      this.track.pointAt(nn.s, sg * (this.track.halfW - 0.4), this.pos); nn.lat = sg * (this.track.halfW - 0.4);
+      const vn = this.vel.x * n.x + this.vel.z * n.z;
+      if (vn * sg > 0) { this.vel.x -= n.x * vn * 1.2; this.vel.z -= n.z * vn * 1.2; this.wallHit = (this.wallHit || 0) + 1; }
+    }
     const g = this.track.groundAt(this.pos, nn);
     if (this.air) {
       this.vy -= 32 * dt; this.y += this.vy * dt;

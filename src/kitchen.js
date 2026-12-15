@@ -11,7 +11,7 @@ const BASE = import.meta.env.BASE_URL || './';
 const url = (p) => BASE + 'assets/' + p;
 
 const texLoader = new THREE.TextureLoader();
-function pbr(name, rep, opts = {}) {
+export function pbr(name, rep, opts = {}) {
   const load = (m, srgb) => {
     const t = texLoader.load(url(`tex/${name}_${m}.webp`));
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep[0], rep[1]); t.anisotropy = 8;
@@ -105,7 +105,7 @@ function fridge() {
   });
   return g;
 }
-function windowPane(w, h) {
+export function windowPane(w, h) {
   const g = new THREE.Group();
   const sky = document.createElement('canvas'); sky.width = 64; sky.height = 128;
   const c = sky.getContext('2d'); const gr = c.createLinearGradient(0, 0, 0, 128);
@@ -161,7 +161,7 @@ const PROPS = [
   ['wooden_bowl_01', -55, 92, 0, 0.09, 'h', 15.3, false],
 ];
 
-function fitModel(src, size, mode) {
+export function fitModel(src, size, mode) {
   const root = src.clone(true);
   const box = new THREE.Box3().setFromObject(root), s = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
   const k = (size * M) / (mode === 'h' ? s.y : Math.max(s.x, s.z));
@@ -172,7 +172,7 @@ function fitModel(src, size, mode) {
 }
 
 // Colisionadores automáticos con la huella del modelo cerca del piso (patas, latas, botes)
-function footprint(obj, maxY = 1.6, cell = 0.6) {
+export function footprint(obj, maxY = 1.6, cell = 0.6) {
   obj.updateMatrixWorld(true);
   const cells = new Map(), v = new THREE.Vector3();
   obj.traverse(o => {
@@ -199,10 +199,22 @@ function footprint(obj, maxY = 1.6, cell = 0.6) {
       }
     }
     const cx = (x0 + x1) / 2 * cell, cz = (z0 + z1) / 2 * cell;
-    const r = Math.max(x1 - x0, z1 - z0) * cell / 2;
-    out.push({ type: 'circle', x: cx, z: cz, r: Math.max(0.35, r * 0.9) });
+    // caja con la medida real de la huella (antes un círculo del lado más largo: dejaba paredes invisibles)
+    out.push({ type: 'box', x: cx, z: cz, hw: Math.max(0.3, (x1 - x0) * cell / 2 - cell * 0.35), hd: Math.max(0.3, (z1 - z0) * cell / 2 - cell * 0.35) });
   }
   return out;
+}
+
+// cargador compartido de modelos (cache)
+const _loader = new GLTFLoader(); _loader.setMeshoptDecoder(MeshoptDecoder);
+const _cache = {};
+export const getModel = (name) => _cache[name] || (_cache[name] = new Promise((res) => _loader.load(url(`models/${name}.glb`), (g) => res(g.scene), undefined, () => res(null))));
+let _hdr = null;
+export function loadHdr(renderer) {
+  return _hdr || (_hdr = new Promise((res) => new RGBELoader().load(url('tex/room_1k.hdr'), (t) => {
+    const pm = new THREE.PMREMGenerator(renderer);
+    const env = pm.fromEquirectangular(t).texture; t.dispose(); pm.dispose(); res(env);
+  }, undefined, () => res(null))));
 }
 
 export function buildKitchenDecor(scene, world, renderer) {
@@ -273,9 +285,7 @@ export function buildKitchenDecor(scene, world, renderer) {
   world.occluders.push(island, north, south, east, fr);
 
   // ---- Modelos (carga en segundo plano) ----
-  const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
-  const cache = {};
-  const get = (name) => cache[name] || (cache[name] = new Promise((res) => loader.load(url(`models/${name}.glb`), (g) => res(g.scene), undefined, () => res(null))));
+  const get = getModel;
 
   const extra = [];
   const place = async ([name, x, z, ry, size, mode, y, col, special]) => {
@@ -302,12 +312,7 @@ export function buildKitchenDecor(scene, world, renderer) {
   for (const x of [-18, 0, 18]) jobs.push(place(['wooden_stool_02', x, 21, 0.3 * x, 0.66, 'h', 0, true]));
 
   // ---- HDRI para reflejos y luz ambiente ----
-  const hdr = new Promise((res) => new RGBELoader().load(url('tex/room_1k.hdr'), (t) => {
-    const pm = new THREE.PMREMGenerator(renderer);
-    const env = pm.fromEquirectangular(t).texture; t.dispose(); pm.dispose();
-    scene.environment = env; scene.environmentIntensity = 0.42;
-    res(true);
-  }, undefined, () => res(false)));
+  const hdr = loadHdr(renderer).then((env) => { world.envMap = env; world.envIntensity = 0.42; });
 
   return Promise.all([...jobs, hdr]).then(() => {
     // solo colisiones que no tapen la pista

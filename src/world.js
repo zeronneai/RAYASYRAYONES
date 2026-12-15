@@ -69,7 +69,7 @@ export function buildKitchen(scene, track) {
   colliders.push({ type: 'box', x: 7.5, z: 127.5, hw: 112.5, hd: 8.5 });   // gabinetes norte (-105..120)
   colliders.push({ type: 'box', x: 0, z: -127.5, hw: 120, hd: 8.5 });     // gabinetes sur
   colliders.push({ type: 'box', x: 127.5, z: 0, hw: 8.5, hd: 112 });      // gabinetes este
-  colliders.push({ type: 'box', x: -118, z: 118, hw: 14, hd: 12 });       // refri
+  colliders.push({ type: 'box', x: -118, z: 120.5, hw: 9.3, hd: 8.2 });    // refri (medida real: 18 x 14 + jaladeras)
   colliders.push({ type: 'box', x: 0, z: 0, hw: 29.5, hd: 15 });          // isla
   // Utilería: cajas de cereal, latas, cuchara de palo
   const clear = (x, z, r) => {
@@ -83,12 +83,16 @@ export function buildKitchen(scene, track) {
     if (!clear(x, z, open ? 7 : 4)) continue;
     const box = cerealBox(CEREAL[k], !!open);
     box.position.set(x, 0, z); box.rotation.y = (x * 7 + z) % 6.28; scene.add(box);
-    if (open) {
-      const fwd = new V(-Math.sin(box.rotation.y), 0, -Math.cos(box.rotation.y));
-      colliders.push({ type: 'circle', x: x - fwd.x * 1.5, z: z - fwd.z * 1.5, r: 4.2 });
-      colliders.push({ type: 'circle', x: x + fwd.x * 3.5, z: z + fwd.z * 3.5, r: 3 });
-    } else colliders.push({ type: 'circle', x, z, r: 4 });
+    // la caja exacta (antes eran círculos que se salían de la caja y del cereal regado: paredes invisibles)
+    if (open) colliders.push(obox(x, z, 4.6, 6.8, box.rotation.y));   // acostada: 9 x 13.5
+    else colliders.push(obox(x, z, 4.5, 1.7, box.rotation.y));               // parada: 9 x 3.4
   }
+  addTerrain(scene, track, rugs, bumps, puddles, [0.2, 0.5, 0.8]);
+
+  return { colliders, rugs, bumps, puddles, occluders, bounds: W, floor, clear };
+}
+
+export function addTerrain(scene, track, rugs, bumps, puddles, puddleUs = [], rugMat = null) {
   // ---- Terreno castigador fuera del carril: alfombras, topes y charcos ----
   const N = track.N;
   let lastPlaced = -100, alt = 0;
@@ -102,7 +106,7 @@ export function buildKitchen(scene, track) {
     const p = track.p[(i + 10) % N], t = track.t[(i + 10) % N], n = track.n[(i + 10) % N];
     if (alt++ % 2 === 0) {
       const ctr = p.clone().addScaledVector(n, out * (track.halfW + 5.8));
-      const rug = new THREE.Mesh(new THREE.PlaneGeometry(8, 18), new THREE.MeshStandardMaterial({ map: toTex(rugTex()), roughness: 1 }));
+      const rug = new THREE.Mesh(new THREE.PlaneGeometry(8, 18), (rugMat || new THREE.MeshStandardMaterial({ map: toTex(rugTex()), roughness: 1 })));
       rug.rotation.x = -Math.PI / 2; rug.rotation.z = Math.atan2(t.x, t.z);
       rug.position.copy(ctr).setY(0.06); rug.receiveShadow = true; scene.add(rug);
       rugs.push({ c: ctr, t: t.clone(), n: n.clone(), hl: 9, hw: 4 });
@@ -126,7 +130,7 @@ export function buildKitchen(scene, track) {
     }
   }
   // Charcos de agua (resbalosos)
-  for (const u of [0.2, 0.5, 0.8]) {
+  for (const u of puddleUs) {
     const s = u * track.L;
     const c = track.pointAt(s, (u === 0.5 ? -1 : 1) * 1.5);
     const m = new THREE.Mesh(new THREE.CircleGeometry(3.2, 24), new THREE.MeshStandardMaterial({ color: 0x9fc4d8, roughness: 0.02, metalness: 0.6, transparent: true, opacity: 0.55 }));
@@ -134,7 +138,6 @@ export function buildKitchen(scene, track) {
     puddles.push({ x: c.x, z: c.z, r: 3.2 });
   }
 
-  return { colliders, rugs, bumps, puddles, occluders, bounds: W, floor, clear };
 }
 
 export function surfaceAt(world, pos) {
@@ -157,15 +160,38 @@ export function bumpHit(world, pos) {
 }
 
 // Empuja un círculo fuera de los colisionadores. Regresa la normal del choque o null
-export function collide(colliders, pos, r) {
+// ¿El punto (x,z) está dentro del colisionador (con margen pad)? circle | box (alineada) | obox (girada: c=cos, s=sin)
+export function inCol(c, x, z, pad = 0) {
+  const dx = x - c.x, dz = z - c.z;
+  if (c.type === 'circle') return dx * dx + dz * dz < (c.r + pad) * (c.r + pad);
+  if (c.type === 'obox') { const lx = dx * c.c - dz * c.s, lz = dx * c.s + dz * c.c; return Math.abs(lx) < c.hw + pad && Math.abs(lz) < c.hd + pad; }
+  return Math.abs(dx) < c.hw + pad && Math.abs(dz) < c.hd + pad;
+}
+// caja girada: ang = rotation.y del objeto (hw a lo largo de su x local, hd de su z local)
+export function obox(x, z, hw, hd, ang, extra = {}) { return { type: 'obox', x, z, hw, hd, c: Math.cos(ang), s: Math.sin(ang), ...extra }; }
+
+// y opcional: los colisionadores con y0/y1 solo chocan a esa altura (piso de arriba vs. planta baja)
+export function collide(colliders, pos, r, y) {
   let hit = null;
   for (const c of colliders) {
     if (c.dead) continue;
+    if (y !== undefined && c.y0 !== undefined && (y < c.y0 || y > c.y1)) continue;
     if (c.type === 'circle') {
       const dx = pos.x - c.x, dz = pos.z - c.z, rr = r + c.r, d2 = dx * dx + dz * dz;
       if (d2 < rr * rr && d2 > 1e-6) {
         const d = Math.sqrt(d2); const nx = dx / d, nz = dz / d;
         pos.x = c.x + nx * rr; pos.z = c.z + nz * rr; hit = { nx, nz, c };
+      }
+    } else if (c.type === 'obox') {
+      const dx = pos.x - c.x, dz = pos.z - c.z;
+      const lx = dx * c.c - dz * c.s, lz = dx * c.s + dz * c.c; // a coordenadas de la caja
+      const px = c.hw + r - Math.abs(lx), pz = c.hd + r - Math.abs(lz);
+      if (px > 0 && pz > 0) {
+        let nlx = 0, nlz = 0, ox = lx, oz = lz;
+        if (px < pz) { nlx = Math.sign(lx) || 1; ox = nlx * (c.hw + r); } else { nlz = Math.sign(lz) || 1; oz = nlz * (c.hd + r); }
+        // de regreso al mundo (inversa de la rotación)
+        pos.x = c.x + ox * c.c + oz * c.s; pos.z = c.z - ox * c.s + oz * c.c;
+        hit = { nx: nlx * c.c + nlz * c.s, nz: -nlx * c.s + nlz * c.c, c };
       }
     } else {
       const dx = pos.x - c.x, dz = pos.z - c.z;

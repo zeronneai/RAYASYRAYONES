@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Track } from './track.js';
-import { buildKitchen, collide } from './world.js';
+import { buildKitchen, collide, inCol } from './world.js';
 import { Vehicle, VEHICLES, VS } from './vehicle.js';
 import { applySkin, buildWindup, buildSoldier, buildBookTower, buildTurret, buildTrap, buildPickup, buildGate, buildVacuum, buildCan, plainMat, toyMat, ITEM_INFO, celofan, textSprite } from './models.js';
 import { labelTex, toTex } from './textures.js';
@@ -11,7 +11,7 @@ import { FPS } from './fps.js';
 import { MISSIONS } from './missions.js';
 import { Post } from './post.js';
 import { buildWorkshop, setWorkshopCars } from './workshop.js';
-import { buildKitchenDecor } from './kitchen.js';
+import { buildKitchenDecor, getModel, fitModel } from './kitchen.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { settings, diff, SPEED, ASSIST, CAM } from './settings.js';
 
@@ -38,7 +38,7 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(68, 1, 0.08, 700);
     scene.add(this.camera);
     // Luz: ventana cálida + ambiente de cocina
-    scene.add(new THREE.HemisphereLight(0xaab8d6, 0x5a4636, 0.5));
+    scene.add(this.hemi = new THREE.HemisphereLight(0xaab8d6, 0x5a4636, 0.5));
     // reflejos suaves (ambiente de cuarto) para pintura, cromo y plástico
     const pm = new THREE.PMREMGenerator(r);
     scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.35;
@@ -47,16 +47,23 @@ export class Game {
     const sc = sun.shadow.camera; sc.left = -45; sc.right = 45; sc.top = 45; sc.bottom = -45; sc.near = 1; sc.far = 400;
     sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
     scene.add(sun, sun.target);
-    const lamp = new THREE.PointLight(0xffc98c, 420, 170, 1.5); lamp.position.set(-40, 50, 60); scene.add(lamp);
+    // Cada cuarto (cocina, escaleras, baño, sala) es un grupo propio; solo se ve el activo
+    const kg = this.kitchenGroup = new THREE.Group(); kg.name = 'env-kitchen'; scene.add(kg);
+    const lamp = new THREE.PointLight(0xffc98c, 420, 170, 1.5); lamp.position.set(-40, 50, 60); kg.add(lamp);
     // luces cálidas bajo las alacenas (como la hoja: cocina de tarde-noche)
     const under = mobile ? [[-60, 118], [60, 118], [118, -40]] : [[-80, 118], [-20, 118], [60, 118], [110, 118], [118, 40], [118, -60], [-40, -118], [60, -118]];
-    for (const [x, z] of under) { const l = new THREE.PointLight(0xffb870, 160, 75, 1.6); l.position.set(x, 26, z); scene.add(l); }
+    for (const [x, z] of under) { const l = new THREE.PointLight(0xffb870, 160, 75, 1.6); l.position.set(x, 26, z); kg.add(l); }
 
     this.track = new Track(1.6);
-    this.track.buildMeshes(scene);
-    this.world = buildKitchen(scene, this.track);
+    this.track.buildMeshes(kg);
+    this.world = buildKitchen(kg, this.track);
+    this.world.box = [-131, 131, -131, 131]; // hasta los muros reales (antes ±118 dejaba una pared invisible del lado oeste)
     this.staticColliders = this.world.colliders.slice();
-    this.kitchenReady = buildKitchenDecor(scene, this.world, r).then((extra) => { this.staticColliders.push(...extra); }).catch((e) => console.error('cocina', e));
+    this.defaultEnv = scene.environment;
+    const K = { group: kg, track: this.track, world: this.world, staticColliders: this.staticColliders, look: { bg: 0x5e5448, fog: [150, 400], sun: [0xffdcae, 1.9], hemi: 0.5, exposure: 0.95 } };
+    this.envs = { kitchen: K }; this.envId = 'kitchen';
+    this.kitchenReady = buildKitchenDecor(kg, this.world, r).then((extra) => { this.staticColliders.push(...extra); if (this.envId === 'kitchen') this.useEnv('kitchen'); }).catch((e) => console.error('cocina', e));
+    K.ready = this.kitchenReady;
     this.fx = new Particles(scene);
     this.fpsCtl = new FPS(this.camera);
     this.dyn = null;
@@ -78,6 +85,47 @@ export class Game {
     this.rocketMat = plainMat(0xd23a1a, 0.4);
     this.laserMat = new THREE.MeshBasicMaterial({ color: 0xff2020, transparent: true, opacity: 0.6, toneMapped: false, depthWrite: false });
     this.laserGeo = new THREE.CylinderGeometry(0.03, 0.03, 1, 6); this.laserGeo.translate(0, 0.5, 0);
+  }
+
+  // ---- Cuartos ----
+  prepareEnv(id) {
+    if (!id || id === 'kitchen') return this.kitchenReady;
+    if (!this.envs[id]) {
+      const E = this.envs[id] = { loading: true };
+      E.ready = import('./levels.js').then((L) => L.buildLevel(id, this.renderer)).then((built) => {
+        Object.assign(E, built); E.group.visible = false; this.scene.add(E.group); E.loading = false;
+        return E.decorReady;
+      }).catch((e) => console.error('nivel', id, e));
+    }
+    return this.envs[id].ready;
+  }
+  useEnv(id) {
+    id = id || 'kitchen';
+    const E = this.envs[id]; if (!E || !E.group) return;
+    for (const k in this.envs) if (this.envs[k].group) this.envs[k].group.visible = k === id;
+    this.envId = id; this.track = E.track; this.world = E.world; this.staticColliders = E.staticColliders;
+    const lk = E.look || {};
+    this.scene.background = new THREE.Color(lk.bg ?? 0x5e5448);
+    this.scene.fog = new THREE.Fog(lk.bg ?? 0x5e5448, ...(lk.fog || [150, 400]));
+    this.scene.environment = E.world.envMap || this.defaultEnv;
+    this.scene.environmentIntensity = E.world.envIntensity ?? 0.35;
+    this.sun.color.setHex((lk.sun || [0xffdcae])[0]); this.sun.intensity = (lk.sun || [0, 1.9])[1];
+    this.hemi.intensity = lk.hemi ?? 0.5;
+    this.renderer.toneMappingExposure = lk.exposure ?? 0.95;
+  }
+
+  // Ver colisiones (rojo) para revisar que no haya paredes invisibles: window.__game.showColliders(true)
+  showColliders(on = true) {
+    if (this._colDbg) { this.scene.remove(this._colDbg); this._colDbg = null; }
+    if (!on) return;
+    const g = this._colDbg = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: 0xff2020, transparent: true, opacity: 0.38, depthWrite: false });
+    for (const c of [...(this.colliders || this.staticColliders)]) {
+      const y0 = c.y0 !== undefined ? Math.max(0, c.y0) : 0, h = Math.min(c.y1 !== undefined ? c.y1 - y0 : 8, 12);
+      const m = c.type === 'circle' ? new THREE.Mesh(new THREE.CylinderGeometry(c.r, c.r, h, 20), mat) : new THREE.Mesh(new THREE.BoxGeometry(c.hw * 2, h, c.hd * 2), mat);
+      m.position.set(c.x, y0 + h / 2, c.z); if (c.type === 'obox') m.rotation.y = Math.atan2(c.s, c.c);
+      g.add(m);
+    }
+    this.scene.add(g);
   }
 
   applySettings() {
@@ -150,7 +198,7 @@ export class Game {
     this.colliders = this.staticColliders.slice();
     this.rivals = []; this.enemies = []; this.bullets = []; this.pickups = []; this.gates = []; this.soldiers = []; this.lasers = [];
     this.score = 0; this.derribos = 0; this.item = { kind: 'rocket', n: 1 }; this.hazards = []; this.finishOrder = []; this.time = 0;
-    this.vacuum = null; this.fpsOn = false; this.result = null; this.resetCd = 0; this.regenOn = false;
+    this.vacuum = null; this.rollers = null; this.elimDone = 0; this.fpsOn = false; this.result = null; this.resetCd = 0; this.regenOn = false;
 
     const def = VEHICLES[vehId];
     const model = def.build(this.customFor && this.customFor(vehId));
@@ -215,6 +263,7 @@ export class Game {
     this.hud.mode(M.type === 'assault' ? 'assault' : 'race');
     this.hud.setPosVisible(M.type !== 'assault');
     this.hud.setVacuum(null);
+    { const vl = document.getElementById('vaclabel'); if (vl) vl.textContent = M.boss === 'cat' ? 'EL GATO' : 'ASPIRADORA'; }
     this.hud.setObjective(M.objective);
     this.state = 'intro'; this.introT = 0; this.lastCount = 4;
     this.hud.show(false);
@@ -237,10 +286,9 @@ export class Game {
   spawnHazards(M) {
     const L = this.track.L, hw = this.track.halfW;
     const clearSpot = (pos, r) => {
-      if (Math.abs(pos.x) > 112 || Math.abs(pos.z) > 112) return false;
+      { const b = this.world.box || [-118, 118, -118, 118]; if (pos.x < b[0] + 6 || pos.x > b[1] - 6 || pos.z < b[2] + 6 || pos.z > b[3] - 6) return false; }
       for (const c of this.colliders) {
-        if (c.type === 'circle') { if (Math.hypot(pos.x - c.x, pos.z - c.z) < c.r + r + 1) return false; }
-        else if (Math.abs(pos.x - c.x) < c.hw + r + 1 && Math.abs(pos.z - c.z) < c.hd + r + 1) return false;
+        if (inCol(c, pos.x, pos.z, r + 1)) return false;
       }
       const n = this.track.nearest(pos);
       return Math.abs(n.lat) > hw + r + 1;
@@ -255,17 +303,32 @@ export class Game {
     if (M.snipers) for (const [u, s] of M.snipers) {
       const pos = side(u, s, hw + 6.5, 2.3); if (!pos) continue;
       const tower = buildBookTower(3.5 + Math.random() * 2, (u * 100) | 0);
-      tower.position.copy(pos); this.dyn.add(tower);
-      const sol = buildSoldier('#4f6b33'); sol.scale.setScalar(1.6); sol.position.set(pos.x, tower.userData.top, pos.z); this.dyn.add(sol);
-      const col = { type: 'circle', x: pos.x, z: pos.z, r: 2.2 }; this.colliders.push(col);
-      this.enemies.push({ kind: 'sniper', mesh: sol, tower, pos: new V(pos.x, tower.userData.top + 1, pos.z), r: 1.1, hp: 25, alive: true, cd: 2 + Math.random() * 3, aim: 0, laser: null, pts: 150 });
+      const gy = this.world.groundY ? this.world.groundY(pos.x, pos.z) : 0;
+      tower.position.copy(pos).setY(gy); this.dyn.add(tower);
+      const sol = buildSoldier('#4f6b33'); sol.scale.setScalar(1.6); sol.position.set(pos.x, gy + tower.userData.top, pos.z); this.dyn.add(sol);
+      const col = { type: 'circle', x: pos.x, z: pos.z, r: 2.2, y0: gy - 2, y1: gy + 30 }; this.colliders.push(col);
+      this.enemies.push({ kind: 'sniper', mesh: sol, tower, pos: new V(pos.x, gy + tower.userData.top + 1, pos.z), r: 1.1, hp: 25, alive: true, cd: 2 + Math.random() * 3, aim: 0, laser: null, pts: 150 });
     }
     if (M.turrets) for (const [u, s] of M.turrets) {
       const pos = side(u, s, hw + 4.5, 1.6); if (!pos) continue;
-      const t = buildTurret(); t.group.position.copy(pos); this.dyn.add(t.group);
-      this.colliders.push({ type: 'circle', x: pos.x, z: pos.z, r: 1.3 });
-      this.enemies.push({ kind: 'turret', mesh: t.group, head: t.head, pos: new V(pos.x, 1.6, pos.z), r: 1.3, hp: 45, alive: true, cd: 1 + Math.random() * 2, pts: 200 });
+      const ty = this.world.groundY ? this.world.groundY(pos.x, pos.z) : 0;
+      const t = buildTurret(); t.group.position.copy(pos).setY(ty); this.dyn.add(t.group);
+      this.colliders.push({ type: 'circle', x: pos.x, z: pos.z, r: 1.3, y0: ty - 2, y1: ty + 4 });
+      this.enemies.push({ kind: 'turret', mesh: t.group, head: t.head, pos: new V(pos.x, ty + 1.6, pos.z), r: 1.3, hp: 45, alive: true, cd: 1 + Math.random() * 2, pts: 200 });
     }
+    if (M.turretXYZ) for (const [x, z, y] of M.turretXYZ) {
+      const t = buildTurret(); t.group.position.set(x, y, z); this.dyn.add(t.group);
+      this.enemies.push({ kind: 'turret', mesh: t.group, head: t.head, pos: new V(x, y + 1.6, z), r: 1.3, hp: 45, alive: true, cd: 1 + Math.random() * 2, pts: 200 });
+    }
+    // Pelotas que cruzan la pista de lado a lado (escaleras)
+    this.rollers = [];
+    if (M.rollers) M.rollers.forEach(([u, period], k) => {
+      const g = new THREE.Group(); this.dyn.add(g);
+      const R = k % 2 ? 2.4 : 1.6;
+      const fb = new THREE.Mesh(new THREE.SphereGeometry(R, 20, 14), plainMat(k % 2 ? 0xf2f2f2 : 0xe9e4d8, 0.6)); fb.castShadow = true; g.add(fb);
+      getModel(k % 2 ? 'football' : 'baseball_01').then((src) => { if (!src || !g.parent) return; const m = fitModel(src, (R * 2) / 20, 'h'); m.position.y = -R; g.remove(fb); g.add(m); g.userData.ball = m; });
+      this.rollers.push({ s: u * L, period, R, mesh: g, ph: k * 1.7, cd: 0 });
+    });
     if (M.traps) for (const [u, lat] of M.traps) {
       if (this.track.heightAt(u * L) > 0) continue;
       const pos = this.track.pointAt(u * L, lat);
@@ -284,8 +347,8 @@ export class Game {
       });
     });
     // Premio raro: Celofán arriba de la plataforma de libros (premio por subir las escaleras)
-    {
-      const s = 0.075 * L;
+    if (M.shieldAt !== null) {
+      const s = (M.shieldAt ?? 0.075) * L;
       const pos = this.track.pointAt(s, 0); pos.y = this.track.heightAt(s) + 1.2;
       const m = buildPickup('shield'); m.position.copy(pos); this.dyn.add(m);
       this.pickups.push({ kind: 'shield', mesh: m, pos, timer: 0, respawn: 30 });
@@ -293,10 +356,29 @@ export class Game {
   }
 
   spawnVacuum() {
+    if (this.mission.boss === 'cat') return this.spawnCat();
     const v = buildVacuum();
     v.group.traverse(o => { if (o.isMesh) o.castShadow = true; });
     this.dyn.add(v.group);
     this.vacuum = { mesh: v.group, brush: v.brush, prog: -60, speed: 0, active: false, delay: 1.5 };
+  }
+
+  // El Gato: modelo 3D (Meshy) que te persigue, se agacha y salta
+  spawnCat() {
+    const g = new THREE.Group(), body = new THREE.Group(); g.add(body); this.dyn.add(g);
+    const tmp = new THREE.Mesh(new THREE.CapsuleGeometry(2.4, 6, 6, 12), plainMat(0xd98a3a, 0.8)); tmp.rotation.x = Math.PI / 2; tmp.position.y = 2.6; body.add(tmp);
+    getModel('cat').then((src) => {
+      if (!src || !g.parent) return;
+      const m = fitModel(src, 0.62, 'l'); m.rotation.y = this._catRot ?? -Math.PI / 2; body.remove(tmp); body.add(m);
+      m.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    });
+    this.vacuum = { mesh: g, body, cat: true, prog: -70, speed: 0, active: false, delay: 2, stun: 0, immune: 0, pounce: null, cd: 3, lat: 0 };
+  }
+  catStun(msg, t = 0.9) {
+    const v = this.vacuum; if (!v || v.immune > 0) return false;
+    v.stun = t; v.immune = t + 2.2; v.pounce = null;
+    this.hud.msg(msg, 'gate'); sfx('hit'); this.addScore(150, 'GATO ASUSTADO +150');
+    return true;
   }
 
   spawnGates() {
@@ -518,12 +600,31 @@ export class Game {
   }
 
   updateHazards(dt) {
+    if (this.rollers) for (const r of this.rollers) {
+      const tr = this.track, A = tr.halfW + 6, w = (Math.PI * 2) / r.period;
+      const lat = A * Math.sin(this.time * w + r.ph), vlat = A * w * Math.cos(this.time * w + r.ph);
+      const pos = tr.pointAt(r.s, lat, tmpV); const n = tr.normalAt(r.s);
+      r.mesh.position.set(pos.x, r.R, pos.z);
+      const spin = r.mesh.userData.ball || r.mesh.children[0]; if (spin) { spin.rotation.x += 0; r.mesh.rotation.y = Math.atan2(n.x, n.z); r.mesh.rotateX(vlat * dt / r.R); }
+      for (const v of [this.player, ...this.rivals]) {
+        if (v.alive === false || v.wrecked > 0 || v.remote || v.y > 3) continue;
+        const d = Math.hypot(v.pos.x - pos.x, v.pos.z - pos.z);
+        if (d < r.R + 1.6 && (v.hazCd || 0) < this.time) {
+          v.hazCd = this.time + 0.8;
+          v.vel.x += n.x * vlat * 0.9; v.vel.z += n.z * vlat * 0.9; v.vel.multiplyScalar(0.7); v.spin = 0.35;
+          this.damageVehicle(v, 10, false); sfx('hit');
+          if (v.isPlayer) { this.hud.msg('¡PELOTAZO!', 'bad'); this.shake = Math.max(this.shake, 0.4); }
+        }
+      }
+    }
     for (let i = this.hazards.length - 1; i >= 0; i--) {
       const h = this.hazards[i];
       h.life -= dt; h.arm -= dt;
       if (h.life < 1) h.mesh.scale.setScalar(Math.max(0.01, h.life));
       if (h.life <= 0) { this.dyn.remove(h.mesh); this.hazards.splice(i, 1); continue; }
       if (h.arm > 0) continue;
+      const cat = this.vacuum && this.vacuum.cat;
+      if (cat && this.vacuum.active && h.pos.distanceTo(this.vacuum.mesh.position) < h.r + 4 && this.catStun('¡SE RESBALÓ!')) { h.life = Math.min(h.life, 0.5); }
       for (const v of [this.player, ...this.rivals]) {
         if (v.alive === false || v.wrecked > 0 || v.air || v.remote) continue;
         if (Math.hypot(v.pos.x - h.pos.x, v.pos.z - h.pos.z) > h.r) continue;
@@ -684,7 +785,7 @@ export class Game {
 
   animateProps(dt) {
     for (const pk of this.pickups) { pk.mesh.userData.item.rotation.y += dt * 2.5; pk.mesh.position.y = pk.pos.y + Math.sin(this.t * 3 + pk.pos.x) * 0.2; }
-    if (this.vacuum) this.vacuum.brush.rotation.x += dt * 25;
+    if (this.vacuum && this.vacuum.brush) this.vacuum.brush.rotation.x += dt * 25;
     for (const g of this.gates) if (g.mesh.visible) g.mesh.userData.beam.rotation.y += dt;
   }
 
@@ -771,6 +872,22 @@ export class Game {
     if (ev === 'lap') this.onPlayerLap();
   }
 
+  // Baño: cuando el puntero completa una vuelta, el último se va por el drenaje
+  updateElim() {
+    const M = this.mission; if (!M.elim) return;
+    const alive = [this.player, ...this.rivals].filter(v => v.alive !== false && !(v.finished));
+    const lead = Math.max(...alive.map(v => v.lap));
+    this.elimDone = this.elimDone || 0;
+    if (lead >= 1 && lead > this.elimDone && alive.length > 1 && this.elimDone < this.rivals.length) {
+      this.elimDone = lead;
+      let last = null; for (const v of alive) if (!last || v.progress() < last.progress()) last = v;
+      if (last === this.player) { this.player.mesh.visible = false; this.fx.spawn(new V(this.player.pos.x, 1, this.player.pos.z), 30, 0x9fc4d8, 6, 0.8, 0.3, 0, 1); this.endMission(false, '¡TE FUISTE POR EL DRENAJE!'); return; }
+      last.alive = false; last.mesh.visible = false;
+      this.fx.spawn(new V(last.pos.x, 1, last.pos.z), 30, 0x9fc4d8, 6, 0.8, 0.3, 0, 1);
+      this.hud.center(`¡${last.name.toUpperCase()} SE FUE POR EL DRENAJE!`, 'go'); sfx('derribo');
+    }
+  }
+
   onPlayerLap() {
     const M = this.mission;
     if (!M.laps) return;
@@ -816,16 +933,17 @@ export class Game {
     for (const v of [p, ...this.rivals]) {
       if (v.alive === false || v.wrecked > 0) continue;
       if (v.y > 3) continue;
-      const hit = collide(this.colliders, v.pos, v.radius);
+      const hit = collide(this.colliders, v.pos, v.radius, v.y);
       if (hit) {
         const vn = v.vel.x * hit.nx + v.vel.z * hit.nz;
         if (vn < 0) { v.vel.x -= hit.nx * vn * 1.4; v.vel.z -= hit.nz * vn * 1.4; v.vel.multiplyScalar(0.75); }
         if (vn < -14) { this.damageVehicle(v, (-vn - 14) * 1.2, false); if (v.isPlayer) { sfx('hit'); this.fx.spawn(new V(v.pos.x, v.y + 0.5, v.pos.z), 8, 0xffd27a, 6, 0.3, 0.1, -10); } }
       }
-      v.pos.x = clamp(v.pos.x, -118, 118); v.pos.z = clamp(v.pos.z, -118, 118);
+      { const b = this.world.box || [-118, 118, -118, 118]; v.pos.x = clamp(v.pos.x, b[0], b[1]); v.pos.z = clamp(v.pos.z, b[2], b[3]); }
     }
     if (this.online) this.netSend(dt);
     if (M.type === 'vacuum') this.updateVacuum(dt);
+    if (M.elim && this.state === 'playing') this.updateElim();
     if (M.type === 'assault') this.updateAssault(dt);
     this.updateChaseCam(dt);
     setEngine(Math.min(1.3, Math.abs(p.speed) / p.def.top), p.wrecked <= 0);
@@ -979,6 +1097,9 @@ export class Game {
             this.fx.spawn(b.pos, 6, 0xfff0a0, 5, 0.2, 0.1, -10); break;
           }
         }
+        if (!dead && this.vacuum && this.vacuum.cat && b.pos.distanceTo(this.vacuum.mesh.position) < 5.5) {
+          dead = true; this.hud.hitmark(); this.fx.spawn(b.pos, 8, 0xf0a050, 5, 0.3, 0.12, -6); this.catStun(b.kind === 'rocket' ? '¡MIAU! (COHETAZO)' : '¡MIAU!', b.kind === 'rocket' ? 2.4 : 0.9);
+        }
         if (!dead) for (const e of this.enemies) {
           if (!e.alive || e.owner === 'player' || (e.kind === 'trap' && !e.armed)) continue;
           if (b.pos.distanceTo(e.pos) < e.r + 0.4) {
@@ -996,9 +1117,10 @@ export class Game {
         }
       }
       // choque con objetos sólidos
-      if (!dead && b.pos.y < 20) {
+      if (!dead && b.pos.y < 60) {
         for (const c of this.colliders) {
-          if (c.type === 'circle' ? Math.hypot(b.pos.x - c.x, b.pos.z - c.z) < c.r : (Math.abs(b.pos.x - c.x) < c.hw && Math.abs(b.pos.z - c.z) < c.hd)) {
+          if (c.y0 !== undefined && (b.pos.y < c.y0 || b.pos.y > c.y1 + 2)) continue;
+          if (inCol(c, b.pos.x, b.pos.z)) {
             if (b.owner === 'enemy' && b.kind !== 'band' && this.enemies.some(e => e.kind === 'sniper' && Math.hypot(e.pos.x - c.x, e.pos.z - c.z) < 0.1)) continue;
             dead = true; this.fx.spawn(b.pos, 4, 0xd8c8a8, 3, 0.2, 0.1, -10); break;
           }
@@ -1039,6 +1161,7 @@ export class Game {
     const v = this.vacuum, p = this.player, tr = this.track;
     if (!v.active) { v.delay -= dt; if (v.delay <= 0) { v.active = true; this.hud.center('¡AHÍ VIENE LA ASPIRADORA!', 'bad'); } }
     const pp = p.progress();
+    if (v.cat) return this.updateCat(dt, pp);
     if (v.active) {
       const gap = pp - v.prog;
       // la aspiradora se adapta a tu carrito: al principio da chance, luego iguala tu velocidad máxima
@@ -1074,6 +1197,68 @@ export class Game {
       p.mesh.visible = false;
       this.fx.spawn(new V(p.pos.x, 1, p.pos.z), 40, 0x9a8f80, 6, 0.8, 0.3, 0, 1);
       this.endMission(false, '¡TE TRAGÓ LA ASPIRADORA!');
+    }
+  }
+
+  updateCat(dt, pp) {
+    const v = this.vacuum, p = this.player, tr = this.track, M = this.mission;
+    if (!v.active) { v.delay -= dt; if (v.delay <= 0) { v.active = true; this.hud.center('¡AHÍ VIENE EL GATO!', 'bad'); sfx('hurt'); } }
+    v.stun -= dt; v.immune -= dt; v.cd -= dt;
+    let gap = pp - v.prog;
+    let hop = 0, squash = 1;
+    if (v.active) {
+      if (v.pounce) {
+        const P = v.pounce; P.t += dt;
+        if (P.t < 0.85) { // se agacha y mueve la cola: aviso
+          squash = 0.82 + Math.sin(P.t * 40) * 0.03; v.prog += Math.max(0, p.speed) * 0.55 * dt;
+        } else {
+          const k = Math.min(1, (P.t - 0.85) / 0.42);
+          v.prog = P.from + (P.to - P.from) * k; hop = Math.sin(k * Math.PI) * 9; v.lat += (P.lat - v.lat) * Math.min(1, dt * 10);
+          if (k >= 1) {
+            const dodged = Math.abs(p.near.lat - P.lat) > 3.6 || p.y > tr.heightAt(p.near.s) + 1.5;
+            v.pounce = null; v.cd = 2.6 + Math.random() * 1.5;
+            if (!dodged && this.state === 'playing' && pp - v.prog < 3) {
+              p.mesh.visible = false; this.fx.spawn(new V(p.pos.x, 1, p.pos.z), 40, 0xd98a3a, 6, 0.8, 0.3, 0, 1);
+              this.endMission(false, '¡EL GATO TE ATRAPÓ!'); return;
+            }
+            this.hud.msg('¡FALLÓ EL ZARPAZO!', 'gate'); this.shake = Math.max(this.shake, 0.5); sfx('boom');
+            v.prog = Math.min(v.prog, pp - 7); v.stun = 0.5;
+          }
+        }
+      } else {
+        const top = p.def.top;
+        let sp = top * p.speedMul * Math.min(M.vacMax, M.vacBase + this.time * M.vacRamp) * (0.97 + settings.diff * 0.03);
+        if (gap > 34) sp = Math.max(sp, Math.abs(p.speed) + 7 + this.time * 0.12);
+        if (gap < 12 && settings.diff === 0) sp *= 0.9;
+        if (v.stun > 0) sp *= 0.2;
+        v.prog += sp * dt;
+        v.lat += (p.near.lat * 0.6 - v.lat) * Math.min(1, dt * 2);
+        gap = pp - v.prog;
+        if (gap < 19 && gap > 6 && v.cd <= 0 && v.stun <= 0) {
+          v.pounce = { t: 0, from: v.prog, to: pp + Math.max(0, p.speed) * 1.27, lat: p.near.lat };
+          this.hud.center('¡EL GATO VA A SALTAR! ¡CAMBIA DE CARRIL!', 'bad');
+        }
+        if (gap < 3 && this.state === 'playing') { p.mesh.visible = false; this.endMission(false, '¡EL GATO TE ATRAPÓ!'); return; }
+      }
+    }
+    const s = v.prog, pos = tr.pointAt(s, v.lat, tmpV), t = tr.tangentAt(s);
+    const gy = tr.heightAt(s);
+    v.mesh.position.set(pos.x, gy + hop, pos.z);
+    v.mesh.rotation.y = Math.atan2(t.x, t.z);
+    v.body.scale.set(1, squash, 1 / squash);
+    v.body.rotation.x = hop > 0 ? -0.25 * Math.cos(Math.min(1, (v.pounce ? (v.pounce.t - 0.85) / 0.42 : 1)) * Math.PI) : Math.sin(this.time * 9) * 0.03;
+    v.body.position.y = v.stun > 0 ? Math.abs(Math.sin(this.time * 30)) * 0.6 : Math.abs(Math.sin(this.time * 7)) * 0.4;
+    gap = pp - v.prog;
+    setVacuum(0);
+    this.hud.setVacuum(Math.max(0, gap - 3) * 4);
+    if (gap < 30) this.shake = Math.max(this.shake, (30 - gap) / 260);
+    for (const r of this.rivals) {
+      if (r.alive === false) continue;
+      if (r.progress() - v.prog < 2 && Math.abs(r.near.lat - v.lat) < 6) {
+        r.alive = false; r.mesh.visible = false;
+        this.fx.spawn(new V(r.pos.x, 1, r.pos.z), 30, 0xd98a3a, 6, 0.8, 0.3, 0, 1);
+        this.hud.msg(`¡EL GATO SE LLEVÓ A ${r.name.toUpperCase()}!`, 'bad');
+      }
     }
   }
 
@@ -1149,8 +1334,8 @@ export class Game {
         dead = true; f.hp -= b.dmg; f.lastHurt = this.time; this.hud.flash(); sfx('hurt');
       }
       if (!dead) for (const c of fpsCols) {
-        if (c.type === 'box' && Math.abs(b.pos.x - c.x) < c.hw && Math.abs(b.pos.z - c.z) < c.hd && b.pos.y < 6) { dead = true; break; }
-        if (c.type === 'circle' && Math.hypot(b.pos.x - c.x, b.pos.z - c.z) < c.r) { dead = true; break; }
+        if (c.type !== 'circle' && inCol(c, b.pos.x, b.pos.z) && b.pos.y < 6) { dead = true; break; }
+        if (c.type === 'circle' && inCol(c, b.pos.x, b.pos.z)) { dead = true; break; }
       }
       if (dead) { this.dyn.remove(b.mesh); this.bullets.splice(i, 1); }
     }
@@ -1220,6 +1405,8 @@ export class Game {
     const cs = CAM[settings.cam];
     const back = cs.back + Math.max(0, p.speed) * 0.022, up = cs.up;
     const want = tmpV.set(p.pos.x - Math.sin(this.camHeading) * back, p.y + up, p.pos.z - Math.cos(this.camHeading) * back);
+    // que la cámara no se meta dentro de un escalón o una rampa: sube sobre el piso que tiene debajo
+    { const nc = this.track.nearest(want, p.near.i); if (Math.abs(nc.lat) < this.track.halfW + 1.5) want.y = Math.max(want.y, this.track.heightAt(nc.s) + up * 0.9); }
     this.camPos.lerp(want, Math.min(1, dt * 9));
     cam.position.copy(this.camPos);
     if (this.shake > 0) {
@@ -1289,6 +1476,13 @@ export class Game {
       this.endMission(true, pos === 1 ? '¡GANASTE LA CARRERA!' : `¡LLEGASTE ${pos}º!`, { place: pos, stars: Math.max(0, 4 - pos) });
       return;
     }
+    if (M.elim) {
+      const alivePl = [this.player, ...this.rivals].filter(v => v.alive !== false);
+      const ahead = alivePl.filter(v => v !== p && v.progress() > p.progress()).length + this.finishOrder.length - 1;
+      const pl = ahead + 1; this.score += [1500, 1000, 600][pl - 1] || 300;
+      this.endMission(true, pl === 1 ? '¡GANASTE LA GUERRA DEL BAÑO!' : `¡SOBREVIVISTE! (${pl}º)`, { place: pl, stars: Math.max(1, 4 - pl) });
+      return;
+    }
     if (M.type === 'race') {
       const bonus = [1500, 1000, 600, 300, 100, 0][place - 1] || 0;
       this.score += bonus;
@@ -1298,7 +1492,7 @@ export class Game {
     } else {
       this.score += 1000 + Math.round(p.hp / p.maxHp * 500);
       const stars = 1 + (p.hp / p.maxHp > 0.5 ? 1 : 0) + (this.derribos >= 2 ? 1 : 0);
-      this.endMission(true, '¡ESCAPASTE DE LA ASPIRADORA!', { place, stars });
+      this.endMission(true, M.boss === 'cat' ? '¡LE GANASTE AL GATO!' : '¡ESCAPASTE DE LA ASPIRADORA!', { place, stars });
     }
   }
 

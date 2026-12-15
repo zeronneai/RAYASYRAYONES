@@ -31,12 +31,41 @@ export const MISSIONS = [
     pickups: [0.25, 0.6],
     tips: ['La Aspiradora se adapta a tu carrito: al principio te da ventaja y luego te iguala.', 'Cada choque, tope o alfombra te cuesta distancia. Maneja limpio.', 'Usa el turbo para sacar ventaja y los cohetes para quitar estorbos.', 'Si se traga a los rivales, mejor para ti.'],
   },
+  {
+    id: 'escaleras', num: 4, type: 'race', env: 'stairs', name: 'Las Escaleras',
+    desc: 'Arrancas en el pasillo de arriba, bajas los 10 escalones a todo lo que da y subes otra vez por la pista naranja de juguete. Pelotas cruzando abajo y francotiradores en el barandal.',
+    objective: 'LLEGA EN EL TOP 3', laps: 3, rivals: 5, dmgMul: 0.7, shieldAt: null,
+    snipers: [[0.04, 1], [0.12, -1], [0.62, 1], [0.8, -1], [0.92, 1]],
+    turrets: [[0.42, 1], [0.55, -1]],
+    traps: [[0.45, 1.4], [0.6, -1.2], [0.7, 0.8]],
+    rollers: [[0.38, 9], [0.5, 11], [0.66, 8]],
+    pickups: [0.18, 0.52, 0.84],
+    tips: ['Los escalones te hacen saltar: entra derecho o te volteas.', 'Abajo cruzan pelotas de béisbol y americano: frena o pásales por detrás.', 'La pista naranja tiene orillas: no te caes, pero los rivales te empujan contra ellas.', 'Los soldados del barandal te disparan desde arriba mientras subes.'],
+  },
+  {
+    id: 'bano', num: 5, type: 'race', env: 'bath', elim: true, name: 'Guerra en el Baño',
+    desc: 'Piso mojado que resbala, barra de jabón y báscula para saltar, patito gigante en la tina y torretas de ligas en la orilla. Cada vuelta, el último se va por el drenaje.',
+    objective: 'NO QUEDES ÚLTIMO', laps: 4, rivals: 4, dmgMul: 0.7, shieldAt: null,
+    snipers: [[0.3, 1], [0.7, -1]],
+    turrets: [], turretXYZ: [[-18, 50, 11], [6, 50, 11], [-6, 50, 11]],
+    traps: [[0.2, 1.2], [0.55, -1.4], [0.85, 0.8]],
+    pickups: [0.12, 0.47, 0.78],
+    tips: ['Al terminar cada vuelta, el que va hasta atrás queda ELIMINADO. Si eres tú, pierdes.', 'Los charcos resbalan: suelta el acelerador en las curvas mojadas.', 'Las torretas de la tina disparan ligas: pégate al lado contrario.', 'Derribar rivales te ayuda a no quedar último.'],
+  },
+  {
+    id: 'gato', num: 6, type: 'vacuum', env: 'living', boss: 'cat', name: 'El Gato',
+    desc: 'Jefe final en la sala. El gato te caza: se agacha, mueve la cola y SALTA. Sube a la mesa de centro por la pista naranja, dispárale para asustarlo y suelta canicas o pegamento para frenarlo.',
+    objective: 'QUE NO TE ATRAPE EL GATO', laps: 3, rivals: 3, dmgMul: 0.6, vacBase: 0.74, vacRamp: 0.011, vacMax: 1.04, shieldAt: null,
+    snipers: [[0.5, 1], [0.8, -1]],
+    turrets: [[0.65, 1]],
+    traps: [[0.62, 1.2], [0.88, -1]],
+    pickups: [0.08, 0.45, 0.72],
+    tips: ['Cuando el gato se agacha y mueve la cola, va a saltar: cambia de carril.', 'Voltea a dispararle (o tira canicas y pegamento): si le atinas se asusta y se frena.', 'Arriba de la mesa de centro vas más rápido, pero al bajar caes de golpe.', 'Si se come a los rivales, mejor para ti.'],
+  },
 ];
 // Lo que viene (se muestra bloqueado en el menú)
 export const COMING = [
-  { name: 'Las Escaleras', desc: 'Bajada a toda velocidad por los escalones de la casa con francotiradores en cada escalón.' },
-  { name: 'Guerra en el Baño', desc: 'Piso mojado, patito gigante y torretas en la tina.' },
-  { name: 'El Gato', desc: 'Jefe final: te caza con zarpazos por toda la sala.' },
+  { name: 'En línea a pie', desc: 'Todos contra todos en primera persona por la casa.' },
 ];
 
 // Carrera en línea con amigos (mismas trampas que el Gran Premio)
