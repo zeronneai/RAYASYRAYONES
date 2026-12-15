@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { scratchedTex, woodTex, toTex } from './textures.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
 const matCache = new Map();
 export function toyMat(hex, rough = 0.55, metal = 0.1) {
@@ -321,4 +323,33 @@ export function buildCan(hex = '#c0322b', label = '#efe7d6') {
   const band = cyl(1.42, 1.42, 1.4, toyMat(label, 0.5), 20); band.position.y = 1.8; g.add(band);
   const top = cyl(1.38, 1.38, 0.1, chrome, 20); top.position.y = 3.62; g.add(top);
   return g;
+}
+
+// ---------- Modelos 3D detallados (GLB) ----------
+const glbCache = {};
+// skins disponibles: id de vehículo -> archivo y largo en metros del juego
+export const SKINS = {};
+export function loadSkins(list) {
+  const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+  return Promise.all(Object.entries(list).map(([id, s]) => new Promise((res) => {
+    loader.load(s.url, (gl) => {
+      const root = gl.scene;
+      // normalizar: centrado, apoyado en el piso, frente hacia +z, largo = s.len
+      root.rotation.y = s.rotY || 0; root.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(root), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+      const k = s.len / Math.max(size.x, size.z);
+      const holder = new THREE.Group(); holder.add(root);
+      root.position.set(-c.x, -box.min.y, -c.z); holder.scale.setScalar(k);
+      root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      glbCache[id] = holder; SKINS[id] = s; res(true);
+    }, undefined, () => res(false));
+  })));
+}
+// pone el modelo detallado sobre el modelo de bloques (que queda invisible pero sigue moviendo arma/llantas)
+export function applySkin(id, model) {
+  const src = glbCache[id]; if (!src) return model;
+  model.group.traverse(o => { if (o.isMesh) o.visible = false; });
+  const skin = src.clone(true); skin.position.y = SKINS[id].y || 0;
+  model.group.add(skin); model.skin = skin;
+  return model;
 }

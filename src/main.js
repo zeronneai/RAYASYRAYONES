@@ -234,3 +234,9 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
+
+// ---------- Modelos 3D detallados ----------
+import { loadSkins } from './models.js';
+window.__skinsReady = loadSkins({ jeep: { url: 'models/jeep.glb', len: 1.95, rotY: Math.PI / 2 } }).then(() => {
+  if (!$('garage').classList.contains('hidden')) renderGarage();
+});
