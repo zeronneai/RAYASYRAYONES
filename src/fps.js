@@ -28,7 +28,7 @@ export class FPS {
     this.ray = new THREE.Raycaster();
   }
   start(pos, yaw) {
-    this.pos.copy(pos); this.jy = 0; this.vy = 0; this.crouch = 0; this.zoom = 0; this.yaw = yaw; this.pitch = -0.05; this.hp = 100; this.lastHurt = -99; this.ammo = this.mag; this.reload = 0; this.cd = 0;
+    this.pos.copy(pos); this.jy = 0; this.vy = 0; this.crouch = 0; this.zoom = 0; this.yaw = yaw; this.pitch = -0.05; this.pendX = this.pendY = 0; this.hp = 100; this.lastHurt = -99; this.ammo = this.mag; this.reload = 0; this.cd = 0;
     consumeLook();
     this.camera.add(this.gun);
   }
@@ -36,10 +36,14 @@ export class FPS {
 
   // Regresa info de disparo si disparó
   update(dt, input, colliders, bounds) {
-    const [dx, dy] = consumeLook();
+    // la mira se reparte suave en unos cuadros (gradual) pero el total girado es exacto: misma sensibilidad siempre
+    const [lx0, ly0] = consumeLook();
+    this.pendX = (this.pendX || 0) + lx0; this.pendY = (this.pendY || 0) + ly0;
+    const k = Math.min(1, dt * 28), dx = this.pendX * k, dy = this.pendY * k;
+    this.pendX -= dx; this.pendY -= dy;
     this.zoom += ((input.aim ? 1 : 0) - this.zoom) * Math.min(1, dt * 12);
     this.crouch += ((input.crouch ? 1 : 0) - this.crouch) * Math.min(1, dt * 10);
-    const sens = (input.touch ? 0.0045 : 0.0024) * (0.4 + settings.sens * 0.12) * (1 - this.zoom * 0.5);
+    const sens = 0.0024 * (0.4 + settings.sens * 0.12) * (1 - this.zoom * 0.5);
     this.yaw -= dx * sens; this.pitch -= dy * sens;
     this.pitch = Math.max(-1.3, Math.min(1.3, this.pitch));
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);

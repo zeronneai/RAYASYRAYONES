@@ -28,16 +28,21 @@ export function setupInput(canvas) {
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   addEventListener('mouseup', (e) => { if (e.button === 2) rightDown = false; else mouseDown = false; });
   addEventListener('mousemove', (e) => {
-    if (document.pointerLockElement === canvas || (mouseDown && input.fpsMode)) { input.lookDX += e.movementX; input.lookDY += e.movementY; }
+    // en celular el navegador inventa eventos de mouse al tocar: se ignoran (antes sumaban saltos de mira)
+    if (COARSE || e.sourceCapabilities?.firesTouchEvents) return;
+    if (document.pointerLockElement === canvas || (mouseDown && input.fpsMode)) { input.lookDX += clampD(e.movementX, 120); input.lookDY += clampD(e.movementY, 120); }
   });
   document.addEventListener('pointerlockchange', () => { input.locked = document.pointerLockElement === canvas; });
 
   // Botones táctiles (carro)
   document.querySelectorAll('[data-k]').forEach((b) => {
     const k = b.dataset.k;
-    const on = (e) => { e.preventDefault(); if (!touchKeys.has(k)) once.add('T' + k); touchKeys.add(k); b.classList.add('on'); input.touch = true;
-      if (e.changedTouches && b.hasAttribute('data-look')) { const t = e.changedTouches[0]; lookBtns.set(t.identifier, { x: t.clientX, y: t.clientY }); } };
-    const off = (e) => { e.preventDefault(); touchKeys.delete(k); b.classList.remove('on'); if (e.changedTouches) for (const t of e.changedTouches) lookBtns.delete(t.identifier); };
+    const on = (e) => { e.preventDefault(); b._t0 = e.changedTouches ? [e.changedTouches[0].clientX, e.changedTouches[0].clientY] : null; if (!touchKeys.has(k) && k !== 'aim') once.add('T' + k); touchKeys.add(k); b.classList.add('on'); input.touch = true;
+      if (e.changedTouches && (b.hasAttribute('data-look') || (input.fpsMode && e.changedTouches[0].clientX > innerWidth * 0.4))) { const t = e.changedTouches[0]; lookBtns.set(t.identifier, { x: t.clientX, y: t.clientY }); } };
+    const off = (e) => { e.preventDefault();
+      // MIRA cambia solo con un toque limpio: si arrastras encima para apuntar, no se activa sola (eso cambiaba la sensibilidad)
+      if (k === 'aim' && touchKeys.has(k)) { const t = e.changedTouches && e.changedTouches[0]; if (!b._t0 || !t || Math.hypot(t.clientX - b._t0[0], t.clientY - b._t0[1]) < 14) once.add('Taim'); }
+      touchKeys.delete(k); b.classList.remove('on'); if (e.changedTouches) for (const t of e.changedTouches) lookBtns.delete(t.identifier); };
     b.addEventListener('touchstart', on, { passive: false });
     b.addEventListener('touchend', off, { passive: false });
     b.addEventListener('touchcancel', off, { passive: false });
@@ -95,10 +100,10 @@ export function setupInput(canvas) {
         const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
         input.moveX = dx; input.moveY = -dy; knob.style.transform = `translate(${dx * 40}px,${dy * 40}px)`;
       } else if (t.identifier === lookId) {
-        input.lookDX += (t.clientX - lx) * 2.2; input.lookDY += (t.clientY - ly) * 2.2; lx = t.clientX; ly = t.clientY;
+        input.lookDX += clampD(t.clientX - lx, 45) * TOUCH_K; input.lookDY += clampD(t.clientY - ly, 45) * TOUCH_K; lx = t.clientX; ly = t.clientY;
       } else if (lookBtns.has(t.identifier)) {
         const o = lookBtns.get(t.identifier);
-        input.lookDX += (t.clientX - o.x) * 2.2; input.lookDY += (t.clientY - o.y) * 2.2; o.x = t.clientX; o.y = t.clientY;
+        input.lookDX += clampD(t.clientX - o.x, 45) * TOUCH_K; input.lookDY += clampD(t.clientY - o.y, 45) * TOUCH_K; o.x = t.clientX; o.y = t.clientY;
       }
     }
   }, { passive: false });
@@ -149,4 +154,9 @@ export function pollInput() {
   if (input.touch && touchKeys.has('fire')) input.fire = true;
   once.clear();
 }
+// Mira: todo en "unidades de mouse" con una ganancia fija (no cambia sola).
+const COARSE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+const TOUCH_K = 4.1; // dedo → unidades de mouse (antes dependía de input.touch y saltaba)
+// un salto enorme en un solo evento es un dedo que se levantó y volvió a tocar: se recorta
+function clampD(d, m) { return d > m ? m : d < -m ? -m : d; }
 export function consumeLook() { const r = [input.lookDX, input.lookDY]; input.lookDX = input.lookDY = 0; return r; }
