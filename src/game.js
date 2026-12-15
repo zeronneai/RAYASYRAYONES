@@ -150,7 +150,7 @@ export class Game {
     this.colliders = this.staticColliders.slice();
     this.rivals = []; this.enemies = []; this.bullets = []; this.pickups = []; this.gates = []; this.soldiers = []; this.lasers = [];
     this.score = 0; this.derribos = 0; this.item = { kind: 'rocket', n: 1 }; this.hazards = []; this.finishOrder = []; this.time = 0;
-    this.vacuum = null; this.fpsOn = false; this.result = null; this.resetCd = 0;
+    this.vacuum = null; this.fpsOn = false; this.result = null; this.resetCd = 0; this.regenOn = false;
 
     const def = VEHICLES[vehId];
     const model = def.build(this.customFor && this.customFor(vehId));
@@ -543,7 +543,7 @@ export class Game {
     if (v.remote) return; // cada jugador calcula su propio daño
     if (v.shield > 0) { this.fx.spawn(new V(v.pos.x, v.y + 0.8, v.pos.z), 6, 0xff6ad5, 5, 0.3, 0.12, -6); return; }
     if (v.isPlayer && this.mission && this.mission.dmgMul) dmg *= this.mission.dmgMul;
-    v.hp -= dmg;
+    v.hp -= dmg; v.lastHurt = this.time;
     if (v.isPlayer) {
       this.hud.flash(); this.shake = Math.max(this.shake, 0.35); sfx('hurt');
     } else if (byPlayer) { v.lastHit = this.time; sfx('hit'); }
@@ -829,6 +829,10 @@ export class Game {
     if (M.type === 'assault') this.updateAssault(dt);
     this.updateChaseCam(dt);
     setEngine(Math.min(1.3, Math.abs(p.speed) / p.def.top), p.wrecked <= 0);
+    // blindaje que se recupera solo si llevas un rato sin recibir daño
+    { const idle = this.time - (p.lastHurt ?? -99);
+      this.regenOn = p.wrecked <= 0 && idle > 4 && p.hp < p.maxHp;
+      if (this.regenOn) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.045 * dt); }
     this.updateHud();
   }
 
@@ -1142,7 +1146,7 @@ export class Game {
       b.life -= dt; b.pos.addScaledVector(b.vel, dt); b.mesh.position.copy(b.pos);
       let dead = b.life <= 0 || b.pos.y < 0;
       if (!dead && Math.hypot(b.pos.x - f.pos.x, b.pos.z - f.pos.z) < 0.5 && b.pos.y < (f.height || 1.15) + 0.25 && b.pos.y > f.jy - 0.1) {
-        dead = true; f.hp -= b.dmg; this.hud.flash(); sfx('hurt');
+        dead = true; f.hp -= b.dmg; f.lastHurt = this.time; this.hud.flash(); sfx('hurt');
       }
       if (!dead) for (const c of fpsCols) {
         if (c.type === 'box' && Math.abs(b.pos.x - c.x) < c.hw && Math.abs(b.pos.z - c.z) < c.hd && b.pos.y < 6) { dead = true; break; }
@@ -1152,7 +1156,11 @@ export class Game {
     }
     this.hud.setFps(f.ammo, f.mag, left, f.reload > 0);
     this.hud.warn(this.soldiers.some(s => s.alive && s.state === 'aim') ? '¡TE APUNTAN!' : '');
-    this.hud.setHp(f.hp / 100);
+    // a cubierto: si no te pegan en 2.5 s, el blindaje se recarga (más rápido agachado)
+    { const idle = this.time - (f.lastHurt ?? -99);
+      this.regenOn = f.hp > 0 && idle > 2.5 && f.hp < 100;
+      if (this.regenOn) f.hp = Math.min(100, f.hp + (f.crouch > 0.5 ? 26 : 17) * dt); }
+    this.hud.setHp(f.hp / 100); this.hud.setRegen(!!this.regenOn);
     this.hud.setTimer(this.fmtTime(this.timeLeft), this.timeLeft < 10);
     this.hud.setScore(this.score);
     this.hud.drawMinimap(this.track, { x: f.pos.x, z: f.pos.z, h: f.yaw + Math.PI }, this.soldiers.filter(s => s.alive).map(s => ({ x: s.mesh.position.x, z: s.mesh.position.z, color: '#ff3a2a', r: 4.5 })), { cx: this.arena.C.x, cz: this.arena.C.z, half: 17, covers: this.arenaSpots });
@@ -1245,7 +1253,7 @@ export class Game {
       h.setTimer(this.fmtTime(this.timeLeft), this.timeLeft < 10);
       h.setLap(`PORTERÍA ${Math.min(this.gateIdx + 1, this.gates.length)}/${this.gates.length}`);
     }
-    h.setHp(p.hp / p.maxHp); h.setItem(this.item, ITEM_INFO); h.setScore(this.score);
+    h.setHp(p.hp / p.maxHp); h.setRegen(!!this.regenOn); h.setItem(this.item, ITEM_INFO); h.setScore(this.score);
     h.speedLines(p.turboOn ? 1 : clamp((p.speed - p.def.top * p.speedMul * 0.8) / (p.def.top * 0.5), 0, 0.6));
     h.warn(this.enemies.some(e => e.alive && e.aim > 0) ? '¡TE APUNTAN!' : '');
     const tg = this.track.tangentAt(p.near.s);

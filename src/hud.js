@@ -33,6 +33,7 @@ export class HUD {
   setLap(t) { $('lap').textContent = t; }
   setTimer(t, warn = false) { const e = $('timer'); e.textContent = t; e.classList.toggle('warn', warn); e.style.display = t ? '' : 'none'; }
   setObjective(t) { $('objective').textContent = t; }
+  setRegen(on) { if (this._rg !== on) { this._rg = on; $('hud-hp').classList.toggle('regen', on); } }
   setHp(f) { $('hpbar').style.width = Math.max(0, f * 100) + '%'; $('hpbar').classList.toggle('low', f < 0.3); $('lowhp').style.opacity = f < 0.3 ? 0.5 + (0.3 - f) * 1.6 : 0; }
   setItem(it, info) {
     const key = it ? it.kind + it.n : '';

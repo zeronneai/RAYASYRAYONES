@@ -457,3 +457,7 @@ body[data-mode=fps] #hud-hp { right: calc(184px + env(safe-area-inset-right)); }
   #g-panel h3 { font-size: 15px; margin-bottom: 4px; } #g-panel .lbl { margin: 6px 0 3px; font-size: 10px; }
   #g-panel button.cz { padding: 4px 6px; font-size: 10px; } #g-panel button.cz span { width: 26px; height: 16px; }
 }
+/* Blindaje recargándose */
+#hud-hp.regen #hpbar { background: linear-gradient(90deg, #3ad16a, #9dff7a) !important; animation: regen .6s infinite alternate; }
+#hud-hp.regen span::after { content: ' · RECARGANDO'; color: #7dff8a; }
+@keyframes regen { from { filter: brightness(1); } to { filter: brightness(1.5); } }

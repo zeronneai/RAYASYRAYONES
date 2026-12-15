@@ -28,7 +28,7 @@ export class FPS {
     this.ray = new THREE.Raycaster();
   }
   start(pos, yaw) {
-    this.pos.copy(pos); this.jy = 0; this.vy = 0; this.crouch = 0; this.zoom = 0; this.yaw = yaw; this.pitch = -0.05; this.hp = 100; this.ammo = this.mag; this.reload = 0; this.cd = 0;
+    this.pos.copy(pos); this.jy = 0; this.vy = 0; this.crouch = 0; this.zoom = 0; this.yaw = yaw; this.pitch = -0.05; this.hp = 100; this.lastHurt = -99; this.ammo = this.mag; this.reload = 0; this.cd = 0;
     consumeLook();
     this.camera.add(this.gun);
   }
