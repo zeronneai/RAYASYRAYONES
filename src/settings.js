@@ -1,6 +1,6 @@
 // Configuración del jugador (se guarda en el navegador)
 const KEY = 'rayones-settings-v1';
-export const DEFAULTS = { diff: 1, speed: 1, assist: 1, sens: 5, vol: 7, quality: 1, cam: 0, autofire: 0, throttle: 0, steerMode: 0 };
+export const DEFAULTS = { diff: 1, speed: 1, assist: 1, sens: 5, vol: 7, music: 6, quality: 1, cam: 0, autofire: 0, throttle: 0, steerMode: 0 };
 export const settings = { ...DEFAULTS };
 try { const st = JSON.parse(localStorage.getItem(KEY) || '{}'); if (!st.v3) { st.autofire = 0; st.v3 = 1; } Object.assign(settings, st); } catch {}
 settings.v3 = 1;
@@ -17,6 +17,7 @@ export const OPTIONS = [
   { k: 'quality', label: 'Gráficos', vals: ['Rápido', 'Bonito'], help: 'Rápido quita sombras: úsalo si se traba en el celular.' },
   { k: 'sens', label: 'Sensibilidad de mira', range: [1, 10], help: 'Para la parte a pie.' },
   { k: 'vol', label: 'Volumen', range: [0, 10], help: '' },
+  { k: 'music', label: 'Música', range: [0, 10], help: '' },
 ];
 
 // Multiplicadores por dificultad

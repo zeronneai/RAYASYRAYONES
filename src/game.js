@@ -6,7 +6,7 @@ import { applySkin, buildWindup, buildSoldier, buildBookTower, buildTurret, buil
 import { labelTex, toTex } from './textures.js';
 import { Particles } from './fx.js';
 import { input, pollInput } from './input.js';
-import { sfx, setEngine, setVacuum, initAudio } from './audio.js';
+import { sfx, setEngine, setVacuum, initAudio, playMusic, setEngineKind } from './audio.js';
 import { FPS } from './fps.js';
 import { MISSIONS } from './missions.js';
 import { Post } from './post.js';
@@ -284,6 +284,8 @@ export class Game {
     { const vl = document.getElementById('vaclabel'); if (vl) vl.textContent = M.boss === 'cat' ? 'EL GATO' : 'ASPIRADORA'; }
     this.hud.setObjective(M.objective);
     this.state = 'intro'; this.introT = 0; this.lastCount = 4;
+    setEngineKind(vehId === 'tank' ? 'tank' : 'engine');
+    playMusic(this.musicFor(M));
     this.hud.show(false);
     const it = document.getElementById('intro-title');
     it.innerHTML = `<div class="t">${M.name}</div><div class="s">${M.objective}</div>`;
@@ -291,6 +293,7 @@ export class Game {
     this.updateHud();
   }
 
+  musicFor(M) { return M.type === 'fps' ? 'shooter' : M.boss === 'cat' ? 'cat' : M.env === 'stairs' ? 'stairs' : M.env === 'bath' ? 'bath' : M.type === 'vacuum' ? 'cat' : 'kitchen'; }
   clear() {
     if (this.dyn) { this.scene.remove(this.dyn); freeGpu(this.dyn); this.dyn = null; }
     try { sessionStorage.removeItem('rayones-run'); } catch {}
@@ -398,7 +401,7 @@ export class Game {
   catStun(msg, t = 0.9) {
     const v = this.vacuum; if (!v || v.immune > 0) return false;
     v.stun = t; v.immune = t + 2.2; v.pounce = null;
-    this.hud.msg(msg, 'gate'); sfx('hit'); this.addScore(150, 'GATO ASUSTADO +150');
+    this.hud.msg(msg, 'gate'); sfx('hit'); sfx('hiss'); this.addScore(150, 'GATO ASUSTADO +150');
     return true;
   }
 
@@ -466,7 +469,7 @@ export class Game {
   startFps(cfg = this.mission) {
     const a = this.arena, M = cfg;
     this.waves = M.waves || [{ hide: 99, rush: M.rushers || 0 }]; this.wave = 0; this.waveBonus = M.waveBonus || 20;
-    this.fpsOn = true; input.fpsMode = true;
+    this.fpsOn = true; input.fpsMode = true; playMusic('shooter');
     this.hud.mode('fps');
     this.fpsCtl.start(new V(a.x0 + 2.5, 0, a.z1 - 2.5), Math.atan2(-1, 1) + Math.PI);
     const start = new V(a.x0 + 2.5, 0, a.z1 - 2.5);
@@ -1289,7 +1292,7 @@ export class Game {
         gap = pp - v.prog;
         if (gap < 19 && gap > 6 && v.cd <= 0 && v.stun <= 0) {
           v.pounce = { t: 0, from: v.prog, to: pp + Math.max(0, p.speed) * 1.27, lat: p.near.lat };
-          this.hud.center('¡EL GATO VA A SALTAR! ¡CAMBIA DE CARRIL!', 'bad');
+          this.hud.center('¡EL GATO VA A SALTAR! ¡CAMBIA DE CARRIL!', 'bad'); sfx('meow'); setTimeout(() => sfx('pounce'), 700);
         }
         if (gap < 3 && this.state === 'playing') { p.mesh.visible = false; this.endMission(false, '¡EL GATO TE ATRAPÓ!'); return; }
       }
@@ -1583,7 +1586,7 @@ export class Game {
     this.bullets.forEach(b => this.dyn.remove(b.mesh)); this.bullets = [];
     this.fpsCtl.stop(); this.fpsOn = false; input.fpsMode = false; this.footStage = null;
     if (document.pointerLockElement) document.exitPointerLock();
-    this.hud.mode('race'); this.hud.setPosVisible(true); this.hud.setObjective(M.objective); this.hud.warn('');
+    this.hud.mode('race'); this.hud.setPosVisible(true); this.hud.setObjective(M.objective); this.hud.warn(''); playMusic(this.musicFor(M));
     p.hp = p.maxHp; this.item = { kind: 'rocket', n: 2 };
     this.hud.msg('¡DE VUELTA AL CARRITO! BLINDAJE AL 100% Y 2 COHETES', 'gate');
     this.state = 'countdown'; this.countdown = 2.6; this.lastCount = 4;

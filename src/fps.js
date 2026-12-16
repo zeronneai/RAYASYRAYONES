@@ -80,6 +80,7 @@ export class FPS {
     this.pos.z = Math.max(bounds.z0, Math.min(bounds.z1, this.pos.z));
     const moving = Math.abs(mx) + Math.abs(my) > 0.1;
     this.bob += dt * (moving ? sp * 1.6 : 0);
+    if (moving && this.jy <= 0.001) { this.stepT = (this.stepT || 0) + dt * sp; if (this.stepT > 1.6) { this.stepT = 0; sfx('step'); } }
     const cam = this.camera;
     cam.rotation.order = 'YXZ';
     this.height = this.eye - this.crouch * 0.42 + this.jy;
@@ -103,7 +104,7 @@ export class FPS {
     if (input.reload && this.reload <= 0 && this.ammo < this.mag) { this.reload = 1.2; sfx('reload'); }
     if (input.fire && this.cd <= 0 && this.reload <= 0) {
       if (this.ammo <= 0) { this.reload = 1.2; sfx('reload'); return null; }
-      this.cd = 0.12; this.ammo--; this.kick = 0.035 * (1 - this.zoom * 0.5); this.flash.visible = true; sfx('shot');
+      this.cd = 0.12; this.ammo--; this.kick = 0.035 * (1 - this.zoom * 0.5); this.flash.visible = true; sfx('rifle'); setTimeout(() => sfx('casing'), 260);
       if (!this.casingGeo) { this.casingGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.03, 6); this.casingMat = new THREE.MeshStandardMaterial({ color: 0xd4a63a, metalness: 0.9, roughness: 0.3 }); }
       if (this.casings.length < 12) { const cm = new THREE.Mesh(this.casingGeo, this.casingMat); cm.position.copy(this.gun.position).add(new V(0.03, 0.04, 0.05)); this.camera.add(cm); this.casings.push({ m: cm, v: new V(0.9 + Math.random() * 0.4, 0.8 + Math.random() * 0.4, 0.2), t: 0 }); }
       if (this.ammo === 0) { this.reload = 1.2; setTimeout(() => sfx('reload'), 200); }

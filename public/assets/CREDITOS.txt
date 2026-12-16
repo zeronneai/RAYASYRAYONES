@@ -11,3 +11,5 @@ Niveles 4-6 (Escaleras, Baño, Sala): texturas wood_floor_worn, dirty_carpet, he
 Gato (jefe del nivel 6): modelo generado con Meshy (image to 3D) a partir de una imagen de Nano Banana 3, hecho para este juego.
 
 Modelos generados para Rayones (uso propio): soldier.glb (soldadito animado) y rifle.glb (rifle de juguete), hechos con Meshy a partir de imagenes Nano Banana 3 originales.
+
+Sonido y musica (uso propio): efectos generados con Mirelo y musica con ElevenLabs Music v2.5, via Higgsfield (2026-12-16).

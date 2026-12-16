@@ -7,7 +7,7 @@ import { VEHICLES, statBars } from './vehicle.js';
 import { MISSIONS, COMING, onlineMission } from './missions.js';
 import { Net } from './net.js';
 import { settings, saveSettings, OPTIONS, DEFAULTS } from './settings.js';
-import { setMaster } from './audio.js';
+import { setMaster, setMusicVol, playMusic } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'rayones-save-v1';
@@ -32,7 +32,7 @@ let current = null;
 const screens = ['menu', 'garage', 'missions', 'results', 'pause', 'brief', 'settings', 'online'];
 function show(name) {
   screens.forEach(s => $(s).classList.toggle('hidden', s !== name));
-  if (['menu', 'garage', 'missions'].includes(name)) { game.state = name; hud.show(false); hud.mode('menu'); if (game.envId !== 'kitchen') game.useEnv('kitchen'); }
+  if (['menu', 'garage', 'missions'].includes(name)) { game.state = name; hud.show(false); hud.mode('menu'); if (game.envId !== 'kitchen') game.useEnv('kitchen'); playMusic('menu'); }
 }
 
 const ui = {
@@ -72,7 +72,7 @@ const game = new Game(canvas, hud, ui);
 window.__game = game; window.__input = input;
 
 // ---------- Menú ----------
-$('btn-play').onclick = () => { initAudio(); openGarage(); };
+$('btn-play').onclick = () => { initAudio(); playMusic('menu'); openGarage(); };
 $('btn-help').onclick = () => $('help').classList.toggle('hidden');
 $('help-x').onclick = () => $('help').classList.add('hidden');
 
@@ -258,7 +258,7 @@ function renderSettings() {
   $('s-list').querySelectorAll('button').forEach(b => b.onclick = () => { settings[b.dataset.k] = +b.dataset.v; if (b.dataset.k === 'steerMode' && +b.dataset.v === 1) askTilt().catch(() => {}); applySettings(); renderSettings(); });
   $('s-list').querySelectorAll('input').forEach(i => i.oninput = () => { settings[i.dataset.k] = +i.value; applySettings(); });
 }
-function applySettings() { document.body.classList.toggle('manualgas', settings.throttle === 1); document.body.classList.toggle('tiltsteer', settings.steerMode === 1); saveSettings(); setMaster(settings.vol * 0.065); game.applySettings(); }
+function applySettings() { document.body.classList.toggle('manualgas', settings.throttle === 1); document.body.classList.toggle('tiltsteer', settings.steerMode === 1); saveSettings(); setMaster(settings.vol * 0.065); setMusicVol((settings.music ?? 6) * 0.1); game.applySettings(); }
 function openSettings(from) { setBack = from; renderSettings(); if (from === 'pause') $('pause').classList.add('hidden'); $('settings').classList.remove('hidden'); if (from === 'menu') $('menu').classList.add('hidden'); }
 $('btn-set').onclick = () => openSettings('menu');
 $('p-set').onclick = () => openSettings('pause');
