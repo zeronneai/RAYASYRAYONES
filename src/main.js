@@ -274,6 +274,24 @@ if (matchMedia('(pointer: coarse)').matches) markTouch();
 canvas.addEventListener('click', () => { if (game.fpsOn && game.state === 'playing' && !input.touch) try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch {} });
 addEventListener('blur', () => { if (game.state === 'playing' || game.state === 'countdown') ui.togglePause(); });
 
+// Si la página se recargó a media partida (el celular se quedó sin memoria), bajar gráficos y avisar
+try {
+  if (sessionStorage.getItem('rayones-run')) {
+    sessionStorage.removeItem('rayones-run');
+    let txt = 'La partida se cerró por falta de memoria del celular.';
+    if (settings.quality === 1) { settings.quality = 0; applySettings(); txt += ' Bajé los gráficos a "bajo" para que no vuelva a pasar (lo cambias en Configuración).'; }
+    const n = document.createElement('div'); n.id = 'crashnote'; n.textContent = txt;
+    n.style.cssText = 'position:fixed;left:50%;top:12px;transform:translateX(-50%);max-width:80vw;z-index:99;background:rgba(20,20,24,.92);color:#fff;padding:10px 16px;border-radius:10px;font:600 14px sans-serif;text-align:center;border:2px solid #ffb02a';
+    document.body.appendChild(n); n.onclick = () => n.remove(); setTimeout(() => n.remove(), 9000);
+  }
+} catch {}
+
+// iPhone: que jalar hacia abajo (recargar) o deslizar desde la orilla (atrás) no te saquen de la partida
+const inGame = () => ['playing', 'countdown', 'dismount', 'intro', 'paused', 'finished'].includes(game.state);
+document.addEventListener('touchmove', (e) => { if (inGame() && !e.target.closest('.screen')) e.preventDefault(); }, { passive: false });
+history.pushState({ rayones: 1 }, '');
+addEventListener('popstate', () => { history.pushState({ rayones: 1 }, ''); if (game.state === 'playing' || game.state === 'countdown') ui.togglePause(); });
+
 show('menu');
 let last = performance.now();
 function loop(now) {

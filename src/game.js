@@ -23,6 +23,14 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const RIVALS = [['Cuerdas', '#c0392b'], ['Resorte', '#2d6cdf'], ['Llavecita', '#e0b020'], ['Tuerca', '#e8e8e8'], ['Muelle', '#7b3fa0']];
 const KMH = 3.2;
 
+// Suelta de la tarjeta de video lo que ya no se usa (antes cada partida se quedaba en memoria y el celular recargaba la página)
+function freeGpu(root) {
+  root.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+    for (const m of ms) { for (const k in m) { const v = m[k]; if (v && v.isTexture) v.dispose(); } m.dispose(); }
+  });
+}
 export class Game {
   constructor(canvas, hud, ui) {
     this.hud = hud; this.ui = ui;
@@ -103,7 +111,7 @@ export class Game {
   useEnv(id) {
     id = id || 'kitchen';
     const E = this.envs[id]; if (!E || !E.group) return;
-    for (const k in this.envs) if (this.envs[k].group) this.envs[k].group.visible = k === id;
+    for (const k in this.envs) if (this.envs[k].group) { const was = this.envs[k].group.visible; this.envs[k].group.visible = k === id; if (this.mobile && was && k !== id) freeGpu(this.envs[k].group); }
     this.envId = id; this.track = E.track; this.world = E.world; this.staticColliders = E.staticColliders;
     const lk = E.look || {};
     this.scene.background = new THREE.Color(lk.bg ?? 0x5e5448);
@@ -133,7 +141,7 @@ export class Game {
     const hi = settings.quality === 1;
     this.sun.castShadow = hi;
     this.post.enabled = hi;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, hi ? 2 : 1.5));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, hi && !this.mobile ? 2 : 1.5));
     this._w = 0; this.resize();
     const v = this.player;
     if (v) this.tuneVehicle(v, true);
@@ -154,7 +162,7 @@ export class Game {
     this._ft = this._ft ? this._ft * 0.95 + raw * 0.05 : raw;
     this._pt = (this._pt || 0) + raw;
     if (this._pt < 1.5) return; this._pt = 0;
-    const max = Math.min(devicePixelRatio, settings.quality === 1 ? 2 : 1.5), min = this.mobile ? 1 : 1;
+    const max = Math.min(devicePixelRatio, settings.quality === 1 && !this.mobile ? 2 : 1.5), min = this.mobile ? 1 : 1;
     let pr = this.renderer.getPixelRatio();
     if (this._ft > 1 / 45 && pr > min) pr = Math.max(min, pr - 0.25);
     else if (this._ft < 1 / 57 && pr < max) pr = Math.min(max, pr + 0.25);
@@ -188,6 +196,7 @@ export class Game {
 
   // ---------- Misiones ----------
   start(missionId, vehId) {
+    try { sessionStorage.setItem('rayones-run', '1'); } catch {}
     this._aim = null;
     initAudio();
     this.clear();
@@ -283,7 +292,8 @@ export class Game {
   }
 
   clear() {
-    if (this.dyn) { this.scene.remove(this.dyn); this.dyn = null; }
+    if (this.dyn) { this.scene.remove(this.dyn); freeGpu(this.dyn); this.dyn = null; }
+    try { sessionStorage.removeItem('rayones-run'); } catch {}
     if (this.fpsOn) { this.fpsCtl.stop(); this.fpsOn = false; }
     input.fpsMode = false;
     document.getElementById('intro-title')?.classList.add('hidden');

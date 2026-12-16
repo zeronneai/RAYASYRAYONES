@@ -113,7 +113,11 @@ export function buildWorkshop(scene) {
 
 // pone los 4 carritos en la tornamesa; el elegido queda al frente
 export function setWorkshopCars(ws, builds, selIdx, locked, dark) {
-  for (const c of ws.cars) ws.turn.remove(c);
+  for (const c of ws.cars) {
+    ws.turn.remove(c);
+    // soltar de la tarjeta de video los carritos viejos (antes se acumulaban cada vez que cambiabas de carrito)
+    c.traverse((o) => { if (o.geometry) o.geometry.dispose(); const ms = o.material ? [].concat(o.material) : []; for (const m of ms) if (m !== dark) { for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); } });
+  }
   ws.cars = [];
   const n = builds.length, R = 6.3;
   builds.forEach((b, i) => {
