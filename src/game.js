@@ -221,7 +221,7 @@ export class Game {
     this.combo = 0; this.lastDerribo = -9; this.lapStart = 0; this.bestLap = Infinity; this.wrongT = 0;
     const L = this.track.L;
 
-    if (M.online) {
+    if (M.online && M.type !== 'fps') {
       // Carrera en línea: un lugar de salida por jugador
       const order = M.order, me = order.indexOf(this.net.id);
       const slot = (i) => [-(Math.floor(i / 2) * 7.6 + 8.5), (i % 2 ? -2.7 : 2.7)];
@@ -262,6 +262,24 @@ export class Game {
       this.spawnHazards(M);
       if (M.type === 'vacuum') this.spawnVacuum();
       if (M.sprint) this.buildSprintGoal(M.sprint);
+    } else if (M.type === 'fps' && M.online) {
+      p.place(L - 4, 0); p.lap = -1; p.mesh.visible = false;
+      const H = M.arena.H, spot = this.findArenaSpot(H, new V(0, 0, 0), true) || [0, 0];
+      this.buildArena({ ...M.arena, C: spot });
+      this.timeLeft = M.fpsTime;
+      this.remotes = new Map(); this.kills = {}; for (const id of M.order) this.kills[id] = 0;
+      const cols = [0xff5a3a, 0x3a9dff, 0xffd23a, 0x6bff8a];
+      M.order.forEach((id, i) => {
+        if (id === this.net.id) return;
+        const info = this.net.players.find(x => x.id === id) || { name: 'Jugador' };
+        const m = hasSoldier() ? makeSoldier(1.6, [0xe2a090, 0x9ab8e8, 0xe8d690, 0xa8e0a0][i % 4]) : buildSoldier('#b39b6b', 'stand');
+        if (!hasSoldier()) m.scale.setScalar(1.45);
+        const tag = textSprite(info.name.toUpperCase(), cols[i % 4]); tag.position.y = 2.3; tag.scale.multiplyScalar(0.7); m.add(tag);
+        m.position.copy(this.footSpawn(i)); dyn.add(m);
+        const rr = { id, name: info.name, mesh: m, tgt: { x: m.position.x, z: m.position.z, yaw: 0, cr: 0 }, dead: false, mode: null };
+        m.traverse(o => { o.userData.remote = rr; });
+        this.remotes.set(id, rr);
+      });
     } else if (M.type === 'fps') {
       // Puro shooter: llegas a pie (la cámara baja volando a la zona de combate)
       p.place(L - 4, 0); p.lap = -1; p.mesh.visible = false;
@@ -477,6 +495,15 @@ export class Game {
     this.timeLeft = (M.fpsTime || M.time || 45) * diff().time;
     setEngine(0, false); setVacuum(0);
     this.soldiers = [];
+    if (M.online) {
+      const me = M.order.indexOf(this.net.id), sp = this.footSpawn(me);
+      this.fpsCtl.pos.copy(sp); this.fpsCtl.yaw = Math.atan2(-(a.C.x - sp.x), -(a.C.z - sp.z));
+      this.waves = []; this.rushers = 0; this.rushTimer = 1e9; this.netT = 0;
+      this.hud.msg('¡TODOS CONTRA TODOS! GANA EL PRIMERO EN 10 BAJAS', 'big');
+      this.hud.setObjective(this.killText());
+      if (!input.touch && !this.mobile) try { this.renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch {}
+      return;
+    }
     this.spawnWave(0);
     this.hud.msg(this.waves.length > 1 ? `¡A PIE! OLEADA 1 DE ${this.waves.length}` : (M.footMsg || '¡A PIE! LIMPIA LA ALACENA'), 'big');
     this.hud.setObjective('ELIMINA A TODOS LOS SOLDADOS'); this.hud.speedLines(0); this.hud.wrongWay(false);
@@ -846,6 +873,7 @@ export class Game {
   }
   netReceive(d) {
     if (!this.online || !this.dyn) return;
+    if (this.mission.type === 'fps') { this.netReceiveFoot(d); return; }
     const r = this.rivals.find(x => x.netId === d.from);
     if (d.t === 'st' && r) {
       r.tgt.x = d.x; r.tgt.z = d.z; r.tgt.y = d.y; r.tgt.h = d.h; r.vel.set(d.vx, 0, d.vz); r.lap = d.lap;
@@ -1345,6 +1373,7 @@ export class Game {
     const fpsCols = this.colliders.filter(c => c.x > a.x0 - 6 && c.x < a.x1 + 6 && c.z > a.z0 - 6 && c.z < a.z1 + 6);
     const shot = f.update(dt, input, fpsCols, a);
     this.timeLeft -= dt;
+    if (this.online) { if (shot && !f.dead) this.fpsShoot(); this.updateFpsOnline(dt, fpsCols); return; }
     if (shot) this.fpsShoot();
     // refuerzos que corren hacia ti
     this.rushTimer -= dt;
@@ -1440,9 +1469,23 @@ export class Game {
     const f = this.fpsCtl, cam = this.camera;
     const dir = new V(0, 0, -1).applyQuaternion(cam.quaternion);
     dir.x += (Math.random() - 0.5) * 0.012; dir.y += (Math.random() - 0.5) * 0.012;
-    const ray = f.ray; ray.set(cam.position, dir.normalize()); ray.far = 120;
+    const ray = f.ray; ray.set(cam.position, dir.normalize()); ray.far = 120; ray.camera = cam;
     const targets = this.soldiers.filter(s => s.alive).map(s => s.mesh);
+    if (this.remotes) for (const r of this.remotes.values()) if (!r.dead) targets.push(r.mesh);
     const hits = ray.intersectObjects([...targets, ...this.arenaCovers, ...this.world.occluders], true);
+    if (this.online) {
+      const end = hits.length ? hits[0].point : cam.position.clone().addScaledVector(dir, 60);
+      this.net.send({ t: 'fshot', x: +cam.position.x.toFixed(2), y: +cam.position.y.toFixed(2), z: +cam.position.z.toFixed(2), ex: +end.x.toFixed(2), ey: +end.y.toFixed(2), ez: +end.z.toFixed(2) });
+      let rr = null; if (hits.length) { let o = hits[0].object; while (o && !o.userData.remote) o = o.parent; rr = o && o.userData.remote; }
+      if (!rr && input.touch && this.remotes) { let best = 0.07; for (const r of this.remotes.values()) { if (r.dead) continue; const c = r.mesh.position.clone().setY(0.8).sub(cam.position); const ang = c.angleTo(dir); if (ang < best && (!hits.length || c.length() < hits[0].distance + 1)) { best = ang; rr = r; } } }
+      if (hits.length) this.fx.spawn(hits[0].point, 6, rr ? 0xd8c090 : 0xe8dcc0, 3, 0.25, 0.06, -10);
+      if (rr) {
+        const head = hits.length && hits[0].point.y > rr.mesh.position.y + (rr.mesh.userData.anim ? 1.28 : 0.95);
+        this.net.send({ t: 'fhit', target: rr.id, dmg: head ? 45 : 20, head: head ? 1 : 0, x: +cam.position.x.toFixed(2), z: +cam.position.z.toFixed(2) });
+        sfx('hit'); this.hud.hitmark(head);
+      }
+      return;
+    }
     let soldier = null, point = null, head = false;
     if (hits.length) {
       point = hits[0].point;
@@ -1613,6 +1656,92 @@ export class Game {
     const line = new THREE.Mesh(new THREE.PlaneGeometry(w - 3, 1.2), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 })); line.rotation.x = -Math.PI / 2; line.position.y = 0.06; grp.add(line);
     grp.position.set(q.x, y, q.z); grp.rotation.y = Math.atan2(t.x, t.z);
     this.dyn.add(grp);
+  }
+
+  // ---------- A pie en línea ----------
+  footSpawn(i) {
+    const a = this.arena, k = (a.x1 - a.x0) / 2 - 3;
+    const S = [[-1, -1], [1, 1], [1, -1], [-1, 1]][((i % 4) + 4) % 4];
+    return new V(a.C.x + S[0] * k, 0, a.C.z + S[1] * k);
+  }
+  killText() {
+    const M = this.mission, me = this.net.id;
+    return M.order.map(id => `${id === me ? 'TÚ' : ((this.remotes.get(id) || {}).name || '?').toUpperCase()} ${this.kills[id] || 0}`).join(' · ');
+  }
+  updateFpsOnline(dt, cols) {
+    const f = this.fpsCtl, M = this.mission;
+    this.timeLeft -= dt;
+    // mandar mi posición
+    this.netT -= dt;
+    if (this.netT <= 0) { this.netT = 1 / 15; this.net.send({ t: 'fp', x: +f.pos.x.toFixed(2), z: +f.pos.z.toFixed(2), y: +f.jy.toFixed(2), yaw: +f.yaw.toFixed(3), cr: f.crouch > 0.5 ? 1 : 0, dead: f.dead ? 1 : 0 }); }
+    // muerte y reaparición
+    if (f.dead) {
+      f.deadT -= dt; f.hp = 0;
+      if (f.deadT <= 0) {
+        f.dead = false; f.hp = 100; f.lastHurt = -99; f.ammo = f.mag; f.reload = 0;
+        let best = null, bd = -1;
+        for (let i = 0; i < 4; i++) { const s = this.footSpawn(i); let dmin = 1e9; for (const r of this.remotes.values()) dmin = Math.min(dmin, r.mesh.position.distanceTo(s)); if (dmin > bd) { bd = dmin; best = s; } }
+        f.pos.copy(best); f.yaw = Math.atan2(-(this.arena.C.x - best.x), -(this.arena.C.z - best.z));
+        this.hud.center('¡DE VUELTA!', 'go');
+      }
+    } else {
+      const idle = this.time - (f.lastHurt ?? -99);
+      this.regenOn = idle > 3 && f.hp < 100;
+      if (this.regenOn) f.hp = Math.min(100, f.hp + (f.crouch > 0.5 ? 22 : 14) * dt);
+    }
+    // jugadores remotos
+    for (const r of this.remotes.values()) {
+      const m = r.mesh, t = r.tgt;
+      const dx = t.x - m.position.x, dz = t.z - m.position.z, moving = Math.hypot(dx, dz) > 0.05;
+      m.position.x += dx * Math.min(1, dt * 12); m.position.z += dz * Math.min(1, dt * 12);
+      m.rotation.y += wrapA(t.yaw + Math.PI - m.rotation.y) * Math.min(1, dt * 12);
+      m.rotation.x = r.dead ? -1.5 : 0;
+      if (m.userData.anim) { const want = r.dead ? 'idle' : moving ? 'run' : 'aim'; if (r.mode !== want) { r.mode = want; setSoldierMode(m, want); } tickSoldier(m, dt); }
+    }
+    this.hud.setFps(f.ammo, f.mag, this.remotes.size, f.reload > 0);
+    this.hud.setHp(f.hp / 100); this.hud.setRegen(!!this.regenOn);
+    this.hud.setTimer(this.fmtTime(this.timeLeft), this.timeLeft < 10);
+    this.hud.setScore(this.score);
+    this.hud.drawMinimap(this.track, { x: f.pos.x, z: f.pos.z, h: f.yaw + Math.PI }, [], { cx: this.arena.C.x, cz: this.arena.C.z, half: (this.arena.x1 - this.arena.x0) / 2 + 2, covers: this.arenaSpots });
+    const top = Math.max(...Object.values(this.kills));
+    if (top >= (M.killGoal || 10) || this.timeLeft <= 0) this.finishFootOnline();
+  }
+  finishFootOnline() {
+    const me = this.net.id, M = this.mission;
+    const rank = M.order.slice().sort((a, b) => (this.kills[b] || 0) - (this.kills[a] || 0));
+    const pl = rank.indexOf(me) + 1;
+    this.footRank = rank;
+    this.score += (this.kills[me] || 0) * 300 + ([1000, 500, 200][pl - 1] || 0);
+    this.endMission(pl === 1, pl === 1 ? '¡GANASTE LA BALACERA!' : `¡QUEDASTE ${pl}º!`, { place: pl, stars: Math.max(0, 4 - pl) });
+  }
+  netReceiveFoot(d) {
+    const f = this.fpsCtl, r = this.remotes && this.remotes.get(d.from);
+    if (d.t === 'fp' && r) { r.tgt.x = d.x; r.tgt.z = d.z; r.tgt.yaw = d.yaw; r.dead = !!d.dead; r.mesh.position.y = d.y; }
+    else if (d.t === 'fshot') {
+      const a = new V(d.x, d.y - 0.15, d.z), b = new V(d.ex, d.ey, d.ez);
+      const g = new THREE.BufferGeometry().setFromPoints([a, b]);
+      const ln = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.8 }));
+      this.dyn.add(ln); setTimeout(() => { if (this.dyn) this.dyn.remove(ln); g.dispose(); ln.material.dispose(); }, 70);
+      this.fx.spawn(b, 4, 0xe8dcc0, 3, 0.2, 0.05, -10);
+      if (a.distanceTo(f.pos) < 60) sfx('rifle');
+    } else if (d.t === 'fhit' && d.target === this.net.id && !f.dead && this.state === 'playing') {
+      f.hp -= d.dmg; f.lastHurt = this.time; this.hud.flash(); sfx('hurt');
+      this.hud.hitDir && this.hud.hitDir(Math.atan2(d.x - f.pos.x, d.z - f.pos.z) - f.yaw - Math.PI);
+      if (f.hp <= 0) {
+        f.dead = true; f.deadT = 3; f.hp = 0;
+        this.net.send({ t: 'fdie', by: d.from });
+        this.kills[d.from] = (this.kills[d.from] || 0) + 1;
+        const who = (this.remotes.get(d.from) || {}).name || 'ALGUIEN';
+        this.hud.center(`TE ELIMINÓ ${who.toUpperCase()}`, 'bad'); sfx('derribo');
+        this.hud.setObjective(this.killText());
+      }
+    } else if (d.t === 'fdie') {
+      this.kills[d.by] = (this.kills[d.by] || 0) + 1;
+      if (r) r.dead = true;
+      if (d.by === this.net.id) { this.addScore(300, `¡ELIMINASTE A ${(r ? r.name : '').toUpperCase()}! +300`, 'derribo'); sfx('derribo'); }
+      else this.hud.msg(`${((this.remotes.get(d.by) || {}).name || '').toUpperCase()} ELIMINÓ A ${(r ? r.name : '').toUpperCase()}`);
+      this.hud.setObjective(this.killText());
+    } else if (d.t === 'left' && r) { r.mesh.visible = false; this.remotes.delete(d.from); this.hud.msg(`${r.name.toUpperCase()} SE SALIÓ`, 'bad'); }
   }
   fmtTime(t) {
     t = Math.max(0, t);

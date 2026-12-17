@@ -115,6 +115,11 @@ export const COMING = [
 ];
 
 // Carrera en línea con amigos (mismas trampas que el Gran Premio)
+// A pie en línea: todos contra todos en primera persona por la cocina
+export function onlineFootMission(order) {
+  return { id: 'onlinefoot', num: 1, type: 'fps', online: true, order, name: 'Balacera en línea', objective: 'GANA 10 BAJAS', killGoal: 10, fpsTime: 180,
+    arena: { H: 26, layout: [['b', -16, -14, 3.0], ['c', -4, -17, 1], ['n', 8, -15], ['b', 18, -6, 3.4], ['c', 17, 9, 0], ['n', 9, 4], ['b', 0, 0, 2.6], ['c', -9, 6, 1], ['n', -18, 2], ['b', -13, 16, 3.2], ['n', 2, 15], ['c', 11, 18, 1], ['b', -4, 9, 2.2], ['n', -7, -6], ['b', 6, -6, 2.4], ['c', 20, -18, 0]] } };
+}
 export function onlineMission(order) {
   const gp = MISSIONS[0];
   return { ...gp, id: 'online', num: 1, online: true, order, rivals: 0, dmgMul: 0.45, name: 'Carrera en línea', objective: 'GANA LA CARRERA', laps: 3 };
