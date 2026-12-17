@@ -111,7 +111,6 @@ export const MISSIONS = [
 ];
 // Lo que viene (se muestra bloqueado en el menú)
 export const COMING = [
-  { name: 'En línea a pie', desc: 'Todos contra todos en primera persona por la casa.' },
 ];
 
 // Carrera en línea con amigos (mismas trampas que el Gran Premio)
